@@ -1,0 +1,196 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) VSCodium Presentation Mode contributors. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* projection screen, there is no icon like this in the icon font */
+.monaco-workbench .codicon-presentation-screen::before {
+	content: '';
+	display: inline-block;
+	width: 16px;
+	height: 16px;
+	background-color: currentColor;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 2.5h13M2.5 2.5v7a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-7M8 10.5v3M5.5 13.5h5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.presentation-root.monaco-workbench {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	cursor: none;
+	background-color: var(--vscode-editor-background);
+	color: var(--vscode-foreground);
+}
+
+.presentation-root .presentation-flat {
+	position: static !important;
+	overflow: visible !important;
+	transform: none !important;
+	contain: none !important;
+	clip-path: none !important;
+	border: none !important;
+	background: none !important;
+}
+
+.presentation-root .presentation-flat > .sash-container,
+.presentation-root .presentation-flat::before,
+.presentation-root .presentation-flat::after {
+	display: none !important;
+}
+
+.presentation-root .presentation-private {
+	visibility: hidden !important;
+}
+
+.presentation-root .presentation-private * {
+	visibility: hidden !important;
+}
+
+.presentation-root .presentation-overlays {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.presentation-root .presentation-mirror {
+	position: absolute;
+	overflow: hidden;
+}
+
+.presentation-root .presentation-mirror.terminal .xterm {
+	padding: 2px 0 0 12px;
+}
+
+.presentation-root .presentation-mirror.terminal .xterm-viewport {
+	background-color: transparent !important;
+}
+
+.presentation-root .presentation-overflow-widgets {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 0;
+	height: 0;
+	z-index: 50;
+	overflow: visible;
+}
+
+.presentation-root .presentation-placeholder {
+	position: absolute;
+	inset: 0;
+}
+
+/* editors in a notebook are part of its layout */
+.presentation-root .presentation-placeholder > .presentation-mirror {
+	inset: 0;
+}
+
+.presentation-root .presentation-webview {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border: none;
+}
+
+/* widgets are placed by the mirrored editor and not by their original position */
+.presentation-root .presentation-scaled > * {
+	position: relative !important;
+	inset: auto !important;
+	visibility: inherit !important;
+}
+
+.presentation-root .presentation-zone {
+	overflow: hidden;
+}
+
+.presentation-root .monaco-editor .selected-text {
+	background-color: var(--vscode-editor-selectionBackground);
+}
+
+.presentation-root .presentation-cursor {
+	position: relative;
+	display: inline-block;
+	width: 0;
+	height: 100%;
+	vertical-align: top;
+}
+
+.presentation-root .presentation-cursor::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	left: -1px;
+	width: 2px;
+	height: 100%;
+	min-height: 1em;
+	background-color: var(--vscode-editorCursor-foreground);
+}
+
+.presentation-root .presentation-cursor.highlighted::before {
+	left: -2px;
+	width: 4px;
+	border-radius: 2px;
+	background-color: var(--vscode-focusBorder);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--vscode-focusBorder) 25%, transparent);
+}
+
+.presentation-root .presentation-unavailable {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24px;
+	font-size: 20px;
+	text-align: center;
+	color: var(--vscode-descriptionForeground);
+	background-color: var(--vscode-editor-background);
+}
+
+.presentation-root .presentation-pointer {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 10000;
+	width: 28px;
+	height: 28px;
+	display: none;
+	pointer-events: none;
+}
+
+.presentation-root .presentation-pointer.visible {
+	display: block;
+}
+
+.presentation-root .presentation-pointer::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background-color: #111;
+	clip-path: polygon(0 0, 0 78%, 22% 60%, 36% 92%, 50% 86%, 36% 55%, 64% 55%);
+	filter: drop-shadow(0 0 1px #fff);
+}
+
+.presentation-root .presentation-pointer.pressed::after {
+	content: '';
+	position: absolute;
+	top: -18px;
+	left: -18px;
+	width: 36px;
+	height: 36px;
+	border-radius: 50%;
+	background-color: color-mix(in srgb, var(--vscode-focusBorder) 35%, transparent);
+}
+
+.presentation-neutral {
+	position: absolute;
+	inset: 0;
+	z-index: 20000;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 28px;
+	cursor: none;
+	background-color: #f3f3f3;
+	color: #616161;
+}

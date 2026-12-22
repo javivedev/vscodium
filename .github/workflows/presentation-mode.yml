@@ -1,0 +1,103 @@
+name: Presentation Mode
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+    paths:
+      - "src/presentation/**"
+      - "patches/**"
+      - "test/presentation-mode/**"
+      - "upstream/**"
+      - "*.sh"
+      - ".github/workflows/presentation-mode.yml"
+  pull_request:
+    paths:
+      - "src/presentation/**"
+      - "patches/**"
+      - "test/presentation-mode/**"
+      - "upstream/**"
+      - "*.sh"
+      - ".github/workflows/presentation-mode.yml"
+
+concurrency:
+  group: presentation-mode-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+env:
+  APP_NAME: VSCodium
+  ASSETS_REPOSITORY: ${{ github.repository }}
+  BINARY_NAME: codium
+  CI_BUILD: "no"
+  # the official update channel would replace this application
+  DISABLE_UPDATE: "yes"
+  GH_REPO_PATH: ${{ github.repository }}
+  MAX_OLD_SPACE_SIZE: 12288
+  ORG_NAME: ${{ github.repository_owner }}
+  OS_NAME: osx
+  SHOULD_BUILD: "yes"
+  SHOULD_BUILD_REH: "no"
+  SHOULD_BUILD_REH_WEB: "no"
+  VSCODE_ARCH: arm64
+  VSCODE_LATEST: "no"
+  VSCODE_QUALITY: stable
+
+jobs:
+  macos-arm64:
+    runs-on: macos-14
+    timeout-minutes: 180
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js environment
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Clone VSCode repo
+        run: . get_repo.sh
+
+      - name: Build
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./build.sh
+
+      - name: Unit tests
+        working-directory: vscode
+        run: |
+          npm run electron
+          npm run transpile-client
+          ./scripts/test.sh --glob "**/contrib/{presentation,studentMode}/**/*.test.js"
+          ./scripts/test.sh --glob "**/{platform/configuration,editor/test/common/viewModel,workbench/services/textMate}/**/*.test.js"
+
+      - name: Package
+        run: ./build/osx/package_local.sh
+
+      - name: Acceptance scenarios
+        env:
+          PM_SCREENSHOTS: ${{ runner.temp }}/screenshots
+        run: node test/presentation-mode/e2e.mjs --app "VSCode-darwin-arm64/presentation/VSCodium Presentation.app"
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: presentation-mode-screenshots
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload .dmg
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: VSCodium-Presentation-arm64
+          path: assets/
+          retention-days: 14

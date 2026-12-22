@@ -1,0 +1,1031 @@
+diff --git a/build/lib/i18n.resources.json b/build/lib/i18n.resources.json
+index 8faccae8..5324975a 100644
+--- a/build/lib/i18n.resources.json
++++ b/build/lib/i18n.resources.json
+@@ -170,6 +170,14 @@
+ 			"name": "vs/workbench/contrib/performance",
+ 			"project": "vscode-workbench"
+ 		},
++		{
++			"name": "vs/workbench/contrib/presentation",
++			"project": "vscode-workbench"
++		},
++		{
++			"name": "vs/workbench/contrib/studentMode",
++			"project": "vscode-workbench"
++		},
+ 		{
+ 			"name": "vs/workbench/contrib/preferences",
+ 			"project": "vscode-workbench"
+diff --git a/build/lib/policies/policyData.jsonc b/build/lib/policies/policyData.jsonc
+index e2326104..ac7e0525 100644
+--- a/build/lib/policies/policyData.jsonc
++++ b/build/lib/policies/policyData.jsonc
+@@ -976,6 +976,115 @@
+                 "status": "enforced"
+             }
+         },
++        {
++            "key": "education.studentMode.enabled",
++            "name": "StudentMode",
++            "category": "Extensions",
++            "minimumVersion": "1.143",
++            "localization": {
++                "description": {
++                    "key": "studentMode.enabled",
++                    "value": "Turns off automatic help while writing code. Git, the terminal, the debugger and syntax highlighting stay available. Tools outside of the editor are not restricted."
++                }
++            },
++            "type": "boolean",
++            "default": false,
++            "included": true,
++            "agentHost": {
++                "status": "notApplicable"
++            }
++        },
++        {
++            "key": "education.studentMode.disableAutomaticSuggestions",
++            "name": "StudentModeDisableAutomaticSuggestions",
++            "category": "Extensions",
++            "minimumVersion": "1.143",
++            "localization": {
++                "description": {
++                    "key": "studentMode.disableAutomaticSuggestions",
++                    "value": "Controls whether Student Mode turns off suggestions, snippets, parameter hints and inline suggestions that appear without being requested."
++                }
++            },
++            "type": "boolean",
++            "default": true,
++            "included": true,
++            "agentHost": {
++                "status": "notApplicable"
++            }
++        },
++        {
++            "key": "education.studentMode.disableAI",
++            "name": "StudentModeDisableAI",
++            "category": "Extensions",
++            "minimumVersion": "1.143",
++            "localization": {
++                "description": {
++                    "key": "studentMode.disableAI",
++                    "value": "Controls whether Student Mode turns off AI features and the extensions that provide them."
++                }
++            },
++            "type": "boolean",
++            "default": true,
++            "included": true,
++            "agentHost": {
++                "status": "notApplicable"
++            }
++        },
++        {
++            "key": "education.studentMode.blockedExtensions",
++            "name": "StudentModeBlockedExtensions",
++            "category": "Extensions",
++            "minimumVersion": "1.143",
++            "localization": {
++                "description": {
++                    "key": "studentMode.blockedExtensions",
++                    "value": "Identifiers of the AI extensions that Student Mode does not allow."
++                }
++            },
++            "type": "array",
++            "default": [
++                "amazonwebservices.amazon-q-vscode",
++                "anthropic.claude-code",
++                "augment.vscode-augment",
++                "blackboxapp.blackbox",
++                "codeium.codeium",
++                "continue.continue",
++                "github.copilot",
++                "github.copilot-chat",
++                "google.geminicodeassist",
++                "kilocode.kilo-code",
++                "openai.chatgpt",
++                "rooveterinaryinc.roo-cline",
++                "saoudrizwan.claude-dev",
++                "sourcegraph.amp",
++                "sourcegraph.cody-ai",
++                "supermaven.supermaven",
++                "tabbyml.vscode-tabby",
++                "tabnine.tabnine-vscode"
++            ],
++            "included": true,
++            "agentHost": {
++                "status": "notApplicable"
++            }
++        },
++        {
++            "key": "education.studentMode.allowedExtensions",
++            "name": "StudentModeAllowedExtensions",
++            "category": "Extensions",
++            "minimumVersion": "1.143",
++            "localization": {
++                "description": {
++                    "key": "studentMode.allowedExtensions",
++                    "value": "Extensions that can be used in Student Mode, in the format of `#extensions.allowed#`. All other extensions that are not built-in are disabled. When empty, only the blocked extensions are disabled."
++                }
++            },
++            "type": "object",
++            "default": {},
++            "included": true,
++            "agentHost": {
++                "status": "notApplicable"
++            }
++        },
+         {
+             "key": "extensions.autoUpdate",
+             "name": "ExtensionsAutoUpdate",
+diff --git a/src/vs/code/electron-browser/workbench/workbench-dev.html b/src/vs/code/electron-browser/workbench/workbench-dev.html
+index 9e2d9407..e0b2261b 100644
+--- a/src/vs/code/electron-browser/workbench/workbench-dev.html
++++ b/src/vs/code/electron-browser/workbench/workbench-dev.html
+@@ -70,6 +70,7 @@
+ 					notebookChatEditController
+ 					richScreenReaderContent
+ 					chatDebugTokenizer
++					presentationWebview
+ 				;
+ 		"/>
+ 	</head>
+diff --git a/src/vs/code/electron-browser/workbench/workbench.html b/src/vs/code/electron-browser/workbench/workbench.html
+index 47c5748b..4717db1d 100644
+--- a/src/vs/code/electron-browser/workbench/workbench.html
++++ b/src/vs/code/electron-browser/workbench/workbench.html
+@@ -66,6 +66,7 @@
+ 					notebookChatEditController
+ 					richScreenReaderContent
+ 					chatDebugTokenizer
++					presentationWebview
+ 				;
+ 		"/>
+ 
+diff --git a/src/vs/editor/browser/view.ts b/src/vs/editor/browser/view.ts
+index 881e78b5..e50ad8f1 100644
+--- a/src/vs/editor/browser/view.ts
++++ b/src/vs/editor/browser/view.ts
+@@ -13,7 +13,7 @@ import { Disposable, DisposableStore, IDisposable } from '../../base/common/life
+ import { IPointerHandlerHelper } from './controller/mouseHandler.js';
+ import { PointerHandlerLastRenderData } from './controller/mouseTarget.js';
+ import { PointerHandler } from './controller/pointerHandler.js';
+-import { IContentWidget, IContentWidgetPosition, IEditorAriaOptions, IGlyphMarginWidget, IGlyphMarginWidgetPosition, IMouseTarget, IOverlayWidget, IOverlayWidgetPosition, IViewZoneChangeAccessor } from './editorBrowser.js';
++import { IContentWidget, IContentWidgetPosition, IEditorAriaOptions, IGlyphMarginWidget, IGlyphMarginWidgetPosition, IMouseTarget, IOverlayWidget, IOverlayWidgetPosition, IViewZone, IViewZoneChangeAccessor } from './editorBrowser.js';
+ import { LineVisibleRanges, RenderingContext, RestrictedRenderingContext } from './view/renderingContext.js';
+ import { ICommandDelegate, ViewController } from './view/viewController.js';
+ import { ContentViewOverlays, MarginViewOverlays } from './view/viewOverlays.js';
+@@ -719,6 +719,10 @@ export class View extends ViewEventHandler {
+ 		return new OverviewRuler(this._context, cssClassName);
+ 	}
+ 
++	public getViewZones(): readonly IViewZone[] {
++		return this._viewZones.getDelegates();
++	}
++
+ 	public change(callback: (changeAccessor: IViewZoneChangeAccessor) => unknown): void {
+ 		this._viewZones.changeViewZones(callback);
+ 		this._scheduleRender();
+diff --git a/src/vs/editor/browser/viewParts/minimap/minimap.ts b/src/vs/editor/browser/viewParts/minimap/minimap.ts
+index ad53e1e1..ea8a493f 100644
+--- a/src/vs/editor/browser/viewParts/minimap/minimap.ts
++++ b/src/vs/editor/browser/viewParts/minimap/minimap.ts
+@@ -828,7 +828,7 @@ export class Minimap extends ViewPart implements IMinimapModel {
+ 	constructor(context: ViewContext) {
+ 		super(context);
+ 
+-		this.tokensColorTracker = MinimapTokensColorTracker.getInstance();
++		this.tokensColorTracker = this._context.viewModel.tokensColorTracker;
+ 
+ 		this._selections = [];
+ 		this._minimapSelections = null;
+diff --git a/src/vs/editor/browser/viewParts/overviewRuler/decorationsOverviewRuler.ts b/src/vs/editor/browser/viewParts/overviewRuler/decorationsOverviewRuler.ts
+index c494f6e2..0b83d11e 100644
+--- a/src/vs/editor/browser/viewParts/overviewRuler/decorationsOverviewRuler.ts
++++ b/src/vs/editor/browser/viewParts/overviewRuler/decorationsOverviewRuler.ts
+@@ -4,12 +4,13 @@
+  *--------------------------------------------------------------------------------------------*/
+ 
+ import { FastDomNode, createFastDomNode } from '../../../../base/browser/fastDomNode.js';
+-import { Color } from '../../../../base/common/color.js';
++import { Color, RGBA } from '../../../../base/common/color.js';
+ import { IDisposable } from '../../../../base/common/lifecycle.js';
+ import { ViewPart } from '../../view/viewPart.js';
+ import { Position } from '../../../common/core/position.js';
+ import { IEditorConfiguration } from '../../../common/config/editorConfiguration.js';
+-import { TokenizationRegistry } from '../../../common/languages.js';
++import { ColorId } from '../../../common/encodedTokenAttributes.js';
++import { MinimapTokensColorTracker } from '../../../common/viewModel/minimapTokensColorTracker.js';
+ import { editorCursorForeground, editorOverviewRulerBorder, editorOverviewRulerBackground, editorMultiCursorSecondaryForeground, editorMultiCursorPrimaryForeground } from '../../../common/core/editorColorRegistry.js';
+ import { RenderingContext, RestrictedRenderingContext } from '../../view/renderingContext.js';
+ import { ViewContext } from '../../../common/viewModel/viewContext.js';
+@@ -46,7 +47,7 @@ class Settings {
+ 	public readonly x: number[];
+ 	public readonly w: number[];
+ 
+-	constructor(config: IEditorConfiguration, theme: EditorTheme) {
++	constructor(config: IEditorConfiguration, theme: EditorTheme, tokensColorTracker: MinimapTokensColorTracker) {
+ 		const options = config.options;
+ 		this.lineHeight = options.get(EditorOption.lineHeight);
+ 		this.pixelRatio = options.get(EditorOption.pixelRatio);
+@@ -70,7 +71,8 @@ class Settings {
+ 		const minimapEnabled = minimapOpts.enabled;
+ 		const minimapSide = minimapOpts.side;
+ 		const themeColor = theme.getColor(editorOverviewRulerBackground);
+-		const defaultBackground = TokenizationRegistry.getDefaultBackground();
++		const { r, g, b, a } = tokensColorTracker.getColor(ColorId.DefaultBackground);
++		const defaultBackground = new Color(new RGBA(r, g, b, a / 255));
+ 
+ 		if (themeColor) {
+ 			this.backgroundColor = themeColor;
+@@ -256,11 +258,7 @@ export class DecorationsOverviewRuler extends ViewPart {
+ 
+ 		this._updateSettings(false);
+ 
+-		this._tokensColorTrackerListener = TokenizationRegistry.onDidChange((e) => {
+-			if (e.changedColorMap) {
+-				this._updateSettings(true);
+-			}
+-		});
++		this._tokensColorTrackerListener = this._context.viewModel.tokensColorTracker.onDidChange(() => this._updateSettings(true));
+ 
+ 		this._cursorPositions = [{ position: new Position(1, 1), color: this._settings.cursorColorSingle }];
+ 	}
+@@ -271,7 +269,7 @@ export class DecorationsOverviewRuler extends ViewPart {
+ 	}
+ 
+ 	private _updateSettings(renderNow: boolean): boolean {
+-		const newSettings = new Settings(this._context.configuration, this._context.theme);
++		const newSettings = new Settings(this._context.configuration, this._context.theme, this._context.viewModel.tokensColorTracker);
+ 		if (this._settings && this._settings.equals(newSettings)) {
+ 			// nothing to do
+ 			return false;
+diff --git a/src/vs/editor/browser/viewParts/viewZones/viewZones.ts b/src/vs/editor/browser/viewParts/viewZones/viewZones.ts
+index d2630911..75e8f2d3 100644
+--- a/src/vs/editor/browser/viewParts/viewZones/viewZones.ts
++++ b/src/vs/editor/browser/viewParts/viewZones/viewZones.ts
+@@ -196,6 +196,10 @@ export class ViewZones extends ViewPart {
+ 		};
+ 	}
+ 
++	public getDelegates(): readonly IViewZone[] {
++		return Object.values(this._zones).map(zone => zone.delegate);
++	}
++
+ 	public changeViewZones(callback: (changeAccessor: IViewZoneChangeAccessor) => void): boolean {
+ 		let zonesHaveChanged = false;
+ 
+diff --git a/src/vs/editor/browser/widget/codeEditor/codeEditorWidget.ts b/src/vs/editor/browser/widget/codeEditor/codeEditorWidget.ts
+index b77791a6..d2b88814 100644
+--- a/src/vs/editor/browser/widget/codeEditor/codeEditorWidget.ts
++++ b/src/vs/editor/browser/widget/codeEditor/codeEditorWidget.ts
+@@ -50,6 +50,7 @@ import { VerticalRevealType } from '../../../common/viewEvents.js';
+ import { IEditorWhitespace, IViewModel } from '../../../common/viewModel.js';
+ import { MonospaceLineBreaksComputerFactory } from '../../../common/viewModel/monospaceLineBreaksComputer.js';
+ import { ViewModel } from '../../../common/viewModel/viewModelImpl.js';
++import { IViewTokens } from '../../../common/viewModel/viewTokens.js';
+ import { OutgoingViewModelEventKind } from '../../../common/viewModelEventDispatcher.js';
+ import * as nls from '../../../../nls.js';
+ import { IAccessibilityService } from '../../../../platform/accessibility/common/accessibility.js';
+@@ -204,6 +205,10 @@ export class CodeEditorWidget extends Disposable implements editorBrowser.ICodeE
+ 	private readonly _onDidChangeViewZones: Emitter<void> = this._register(new Emitter<void>({ deliveryQueue: this._deliveryQueue }));
+ 	public readonly onDidChangeViewZones: Event<void> = this._onDidChangeViewZones.event;
+ 
++	private readonly _onDidChangeWidgets: Emitter<void> = this._register(new Emitter<void>({ deliveryQueue: this._deliveryQueue }));
++	/** Fired when a content or overlay widget is added, moved or removed. */
++	public readonly onDidChangeWidgets: Event<void> = this._onDidChangeWidgets.event;
++
+ 	private readonly _onDidChangeHiddenAreas: Emitter<void> = this._register(new Emitter<void>({ deliveryQueue: this._deliveryQueue }));
+ 	public readonly onDidChangeHiddenAreas: Event<void> = this._onDidChangeHiddenAreas.event;
+ 
+@@ -232,6 +237,7 @@ export class CodeEditorWidget extends Disposable implements editorBrowser.ICodeE
+ 	}
+ 
+ 	private readonly _telemetryData?: object;
++	private readonly _createViewTokens: ICodeEditorWidgetOptions['createViewTokens'];
+ 
+ 	private readonly _domElement: HTMLElement;
+ 	private readonly _overflowWidgetsDomNode: HTMLElement | undefined;
+@@ -297,6 +303,7 @@ export class CodeEditorWidget extends Disposable implements editorBrowser.ICodeE
+ 		this._decorationTypeKeysToIds = {};
+ 		this._decorationTypeSubtypes = {};
+ 		this._telemetryData = codeEditorWidgetOptions.telemetryData;
++		this._createViewTokens = codeEditorWidgetOptions.createViewTokens;
+ 
+ 		this._configuration = this._register(this._createConfiguration(codeEditorWidgetOptions.isSimpleWidget || false,
+ 			codeEditorWidgetOptions.contextMenuId ?? (codeEditorWidgetOptions.isSimpleWidget ? MenuId.SimpleEditorContext : MenuId.EditorContext),
+@@ -1536,6 +1543,18 @@ export class CodeEditorWidget extends Disposable implements editorBrowser.ICodeE
+ 		return this._modelData.view.isWidgetFocused();
+ 	}
+ 
++	public getContentWidgets(): readonly editorBrowser.IContentWidget[] {
++		return Object.values(this._contentWidgets).map(data => data.widget);
++	}
++
++	public getOverlayWidgets(): readonly editorBrowser.IOverlayWidget[] {
++		return Object.values(this._overlayWidgets).map(data => data.widget);
++	}
++
++	public getViewZones(): readonly editorBrowser.IViewZone[] {
++		return this._modelData?.hasRealView ? this._modelData.view.getViewZones() : [];
++	}
++
+ 	public addContentWidget(widget: editorBrowser.IContentWidget): void {
+ 		const widgetData: IContentWidgetData = {
+ 			widget: widget,
+@@ -1551,6 +1570,7 @@ export class CodeEditorWidget extends Disposable implements editorBrowser.ICodeE
+ 		if (this._modelData && this._modelData.hasRealView) {
+ 			this._modelData.view.addContentWidget(widgetData);
+ 		}
++		this._onDidChangeWidgets.fire();
+ 	}
+ 
+ 	public layoutContentWidget(widget: editorBrowser.IContentWidget): void {
+@@ -1562,6 +1582,7 @@ export class CodeEditorWidget extends Disposable implements editorBrowser.ICodeE
+ 				this._modelData.view.layoutContentWidget(widgetData);
+ 			}
+ 		}
++		this._onDidChangeWidgets.fire();
+ 	}
+ 
+ 	public removeContentWidget(widget: editorBrowser.IContentWidget): void {
+@@ -1573,6 +1594,7 @@ export class CodeEditorWidget extends Disposable implements editorBrowser.ICodeE
+ 				this._modelData.view.removeContentWidget(widgetData);
+ 			}
+ 		}
++		this._onDidChangeWidgets.fire();
+ 	}
+ 
+ 	public addOverlayWidget(widget: editorBrowser.IOverlayWidget): void {
+@@ -1589,6 +1611,7 @@ export class CodeEditorWidget extends Disposable implements editorBrowser.ICodeE
+ 		if (this._modelData && this._modelData.hasRealView) {
+ 			this._modelData.view.addOverlayWidget(widgetData);
+ 		}
++		this._onDidChangeWidgets.fire();
+ 	}
+ 
+ 	public layoutOverlayWidget(widget: editorBrowser.IOverlayWidget): void {
+@@ -1600,6 +1623,7 @@ export class CodeEditorWidget extends Disposable implements editorBrowser.ICodeE
+ 				this._modelData.view.layoutOverlayWidget(widgetData);
+ 			}
+ 		}
++		this._onDidChangeWidgets.fire();
+ 	}
+ 
+ 	public removeOverlayWidget(widget: editorBrowser.IOverlayWidget): void {
+@@ -1611,6 +1635,7 @@ export class CodeEditorWidget extends Disposable implements editorBrowser.ICodeE
+ 				this._modelData.view.removeOverlayWidget(widgetData);
+ 			}
+ 		}
++		this._onDidChangeWidgets.fire();
+ 	}
+ 
+ 	public addGlyphMarginWidget(widget: editorBrowser.IGlyphMarginWidget): void {
+@@ -1762,6 +1787,11 @@ export class CodeEditorWidget extends Disposable implements editorBrowser.ICodeE
+ 
+ 		const attachedView = model.onBeforeAttached();
+ 
++		const viewTokens = this._createViewTokens?.(model);
++		if (viewTokens) {
++			listenersToRemove.push(viewTokens);
++		}
++
+ 		const viewModel = new ViewModel(
+ 			this._id,
+ 			this._configuration,
+@@ -1781,7 +1811,8 @@ export class CodeEditorWidget extends Disposable implements editorBrowser.ICodeE
+ 						this._endUpdate();
+ 					}
+ 				},
+-			}
++			},
++			viewTokens
+ 		);
+ 
+ 		// Someone might destroy the model from under the editor, so prevent any exceptions by setting a null model
+@@ -2123,6 +2154,11 @@ export interface ICodeEditorWidgetOptions {
+ 	 * for the editor.
+ 	 */
+ 	contextKeyValues?: Record<string, ContextKeyValue>;
++
++	/**
++	 * Provides the tokens used to paint the editor instead of the ones of the model.
++	 */
++	createViewTokens?: (model: ITextModel) => IViewTokens & IDisposable;
+ }
+ 
+ class ModelData {
+diff --git a/src/vs/editor/common/model/tokens/tokenizerSyntaxTokenBackend.ts b/src/vs/editor/common/model/tokens/tokenizerSyntaxTokenBackend.ts
+index 176bb35f..5c81984d 100644
+--- a/src/vs/editor/common/model/tokens/tokenizerSyntaxTokenBackend.ts
++++ b/src/vs/editor/common/model/tokens/tokenizerSyntaxTokenBackend.ts
+@@ -10,7 +10,7 @@ import { countEOL } from '../../core/misc/eolCounter.js';
+ import { Position } from '../../core/position.js';
+ import { LineRange } from '../../core/ranges/lineRange.js';
+ import { StandardTokenType } from '../../encodedTokenAttributes.js';
+-import { IBackgroundTokenizer, IState, ILanguageIdCodec, TokenizationRegistry, ITokenizationSupport, IBackgroundTokenizationStore } from '../../languages.js';
++import { IBackgroundTokenizer, IState, ILanguageIdCodec, TokenizationRegistry, ITokenizationRegistry, ITokenizationSupport, IBackgroundTokenizationStore } from '../../languages.js';
+ import { IAttachedView } from '../../model.js';
+ import { FontTokensUpdate, IModelContentChangedEvent } from '../../textModelEvents.js';
+ import { BackgroundTokenizationState } from '../../tokenizationTextModelPart.js';
+@@ -45,10 +45,11 @@ export class TokenizerSyntaxTokenBackend extends AbstractSyntaxTokenBackend {
+ 		textModel: TextModel,
+ 		private readonly getLanguageId: () => string,
+ 		attachedViews: AttachedViews,
++		private readonly _tokenizationRegistry: ITokenizationRegistry<ITokenizationSupport> = TokenizationRegistry,
+ 	) {
+ 		super(languageIdCodec, textModel);
+ 
+-		this._register(TokenizationRegistry.onDidChange((e) => {
++		this._register(this._tokenizationRegistry.onDidChange((e) => {
+ 			const languageId = this.getLanguageId();
+ 			if (e.changedLanguages.indexOf(languageId) === -1) {
+ 				return;
+@@ -94,7 +95,7 @@ export class TokenizerSyntaxTokenBackend extends AbstractSyntaxTokenBackend {
+ 			if (this._textModel.isTooLargeForTokenization()) {
+ 				return [null, null];
+ 			}
+-			const tokenizationSupport = TokenizationRegistry.get(this.getLanguageId());
++			const tokenizationSupport = this._tokenizationRegistry.get(this.getLanguageId());
+ 			if (!tokenizationSupport) {
+ 				return [null, null];
+ 			}
+diff --git a/src/vs/editor/common/viewModel.ts b/src/vs/editor/common/viewModel.ts
+index 0774a175..0cd0bef5 100644
+--- a/src/vs/editor/common/viewModel.ts
++++ b/src/vs/editor/common/viewModel.ts
+@@ -23,6 +23,7 @@ import { ViewEventHandler } from './viewEventHandler.js';
+ import { VerticalRevealType } from './viewEvents.js';
+ import { InlineDecoration } from './viewModel/inlineDecorations.js';
+ import { EditorOption, FindComputedEditorOptionValueById } from './config/editorOptions.js';
++import { MinimapTokensColorTracker } from './viewModel/minimapTokensColorTracker.js';
+ 
+ export interface IViewModel extends ICursorSimpleModel, ISimpleModel {
+ 
+@@ -34,6 +35,8 @@ export interface IViewModel extends ICursorSimpleModel, ISimpleModel {
+ 
+ 	readonly cursorConfig: CursorConfiguration;
+ 
++	readonly tokensColorTracker: MinimapTokensColorTracker;
++
+ 	readonly glyphLanes: IGlyphMarginLanesModel;
+ 
+ 	addViewEventHandler(eventHandler: ViewEventHandler): void;
+diff --git a/src/vs/editor/common/viewModel/minimapTokensColorTracker.ts b/src/vs/editor/common/viewModel/minimapTokensColorTracker.ts
+index 72ea2bcd..d256bbc5 100644
+--- a/src/vs/editor/common/viewModel/minimapTokensColorTracker.ts
++++ b/src/vs/editor/common/viewModel/minimapTokensColorTracker.ts
+@@ -6,7 +6,7 @@
+ import { Emitter, Event } from '../../../base/common/event.js';
+ import { Disposable, markAsSingleton } from '../../../base/common/lifecycle.js';
+ import { RGBA8 } from '../core/misc/rgba.js';
+-import { TokenizationRegistry } from '../languages.js';
++import { ITokenizationRegistry, TokenizationRegistry } from '../languages.js';
+ import { ColorId } from '../encodedTokenAttributes.js';
+ import { BugIndicatingError, onUnexpectedError } from '../../../base/common/errors.js';
+ 
+@@ -25,10 +25,10 @@ export class MinimapTokensColorTracker extends Disposable {
+ 	private readonly _onDidChange = this._register(new Emitter<void>());
+ 	public readonly onDidChange: Event<void> = this._onDidChange.event;
+ 
+-	private constructor() {
++	constructor(private readonly _registry: Pick<ITokenizationRegistry<unknown>, 'getColorMap' | 'onDidChange'> = TokenizationRegistry) {
+ 		super();
+ 		this._updateColorMap();
+-		this._register(TokenizationRegistry.onDidChange(e => {
++		this._register(this._registry.onDidChange(e => {
+ 			if (e.changedColorMap) {
+ 				this._updateColorMap();
+ 			}
+@@ -36,7 +36,7 @@ export class MinimapTokensColorTracker extends Disposable {
+ 	}
+ 
+ 	private _updateColorMap(): void {
+-		const colorMap = TokenizationRegistry.getColorMap();
++		const colorMap = this._registry.getColorMap();
+ 		if (!colorMap) {
+ 			this._colors = [];
+ 			for (let i = 0; i <= ColorId.DefaultBackground; i++) {
+diff --git a/src/vs/editor/common/viewModel/viewModelImpl.ts b/src/vs/editor/common/viewModel/viewModelImpl.ts
+index e2453ccd..e8feb4a5 100644
+--- a/src/vs/editor/common/viewModel/viewModelImpl.ts
++++ b/src/vs/editor/common/viewModel/viewModelImpl.ts
+@@ -45,6 +45,7 @@ import { CustomLineHeightData } from '../viewLayout/lineHeights.js';
+ import { TextModelEditSource } from '../textModelEditSource.js';
+ import { InlineDecoration } from './inlineDecorations.js';
+ import { ICoordinatesConverter } from '../coordinatesConverter.js';
++import { IViewTokens } from './viewTokens.js';
+ 
+ const USE_IDENTITY_LINES_COLLECTION = true;
+ 
+@@ -61,6 +62,7 @@ export class ViewModel extends Disposable implements IViewModel {
+ 	private readonly _viewportStart: ViewportStart;
+ 	private readonly _lines: IViewModelLines;
+ 	public readonly coordinatesConverter: ICoordinatesConverter;
++	public readonly tokensColorTracker: MinimapTokensColorTracker;
+ 	public readonly viewLayout: ViewLayout;
+ 	private readonly _cursor: CursorsController;
+ 	private readonly _decorations: ViewModelDecorations;
+@@ -77,9 +79,12 @@ export class ViewModel extends Disposable implements IViewModel {
+ 		private readonly _themeService: IThemeService,
+ 		private readonly _attachedView: IAttachedView,
+ 		private readonly _transactionalTarget: IBatchableTarget,
++		private readonly _viewTokens?: IViewTokens,
+ 	) {
+ 		super();
+ 
++		this.tokensColorTracker = _viewTokens?.tokensColorTracker ?? MinimapTokensColorTracker.getInstance();
++
+ 		this._editorId = editorId;
+ 		this._configuration = configuration;
+ 		this.model = model;
+@@ -117,7 +122,8 @@ export class ViewModel extends Disposable implements IViewModel {
+ 				wrappingIndent,
+ 				wordBreak,
+ 				wrapOnEscapedLineFeeds,
+-				useTwoCellFullwidthCharacters
++				useTwoCellFullwidthCharacters,
++				this._viewTokens
+ 			);
+ 		}
+ 
+@@ -158,7 +164,7 @@ export class ViewModel extends Disposable implements IViewModel {
+ 			}
+ 		}));
+ 
+-		this._register(MinimapTokensColorTracker.getInstance().onDidChange(() => {
++		this._register(this.tokensColorTracker.onDidChange(() => {
+ 			this._eventDispatcher.emitSingleViewEvent(new viewEvents.ViewTokensColorsChangedEvent());
+ 		}));
+ 
+@@ -320,6 +326,9 @@ export class ViewModel extends Disposable implements IViewModel {
+ 	 * Gets called directly by the text model.
+ 	 */
+ 	onDidChangeContentOrInjectedText(e: textModelEvents.InternalModelContentChangeEvent | textModelEvents.ModelInjectedTextChangedEvent): void {
++		if (e instanceof textModelEvents.InternalModelContentChangeEvent) {
++			this._viewTokens?.acceptContentChange(e.contentChangedEvent);
++		}
+ 
+ 		try {
+ 			const eventsCollector = this._eventDispatcher.beginEmitViewEvents();
+@@ -510,7 +519,7 @@ export class ViewModel extends Disposable implements IViewModel {
+ 			}));
+ 		}
+ 
+-		this._register(this.model.onDidChangeTokens((e) => {
++		this._register((this._viewTokens ?? this.model).onDidChangeTokens((e) => {
+ 			const viewRanges: { fromLineNumber: number; toLineNumber: number }[] = [];
+ 			for (let j = 0, lenJ = e.ranges.length; j < lenJ; j++) {
+ 				const modelRange = e.ranges[j];
+diff --git a/src/vs/editor/common/viewModel/viewModelLines.ts b/src/vs/editor/common/viewModel/viewModelLines.ts
+index a6dd9dfd..d2b0f02d 100644
+--- a/src/vs/editor/common/viewModel/viewModelLines.ts
++++ b/src/vs/editor/common/viewModel/viewModelLines.ts
+@@ -12,7 +12,8 @@ import { IModelDecoration, IModelDeltaDecoration, ITextModel, PositionAffinity }
+ import { IActiveIndentGuideInfo, BracketGuideOptions, IndentGuide, IndentGuideHorizontalLine } from '../textModelGuides.js';
+ import { ModelDecorationOptions } from '../model/textModel.js';
+ import * as viewEvents from '../viewEvents.js';
+-import { createModelLineProjection, IModelLineProjection } from './modelLineProjection.js';
++import { createModelLineProjection, IModelLineProjection, ISimpleModel } from './modelLineProjection.js';
++import { IViewTokens, ViewTokensModel } from './viewTokens.js';
+ import { ILineBreaksComputer, ModelLineProjectionData, InjectedText, ILineBreaksComputerFactory, ILineBreaksComputerContext } from '../modelLineProjectionData.js';
+ import { ConstantTimePrefixSumComputer } from '../model/prefixSumComputer.js';
+ import { ViewLineData } from '../viewModel.js';
+@@ -61,6 +62,7 @@ export interface IViewModelLines extends IDisposable {
+ export class ViewModelLinesFromProjectedModel implements IViewModelLines {
+ 	private readonly _editorId: number;
+ 	private readonly model: ITextModel;
++	private readonly _lineDataModel: ISimpleModel;
+ 	private _validModelVersionId: number;
+ 
+ 	private readonly _domLineBreaksComputerFactory: ILineBreaksComputerFactory;
+@@ -96,10 +98,12 @@ export class ViewModelLinesFromProjectedModel implements IViewModelLines {
+ 		wrappingIndent: WrappingIndent,
+ 		wordBreak: 'normal' | 'keepAll',
+ 		wrapOnEscapedLineFeeds: boolean,
+-		useTwoCellFullwidthCharacters: boolean
++		useTwoCellFullwidthCharacters: boolean,
++		viewTokens?: IViewTokens
+ 	) {
+ 		this._editorId = editorId;
+ 		this.model = model;
++		this._lineDataModel = viewTokens ? new ViewTokensModel(model, viewTokens) : model;
+ 		this._validModelVersionId = -1;
+ 		this._domLineBreaksComputerFactory = domLineBreaksComputerFactory;
+ 		this._monospaceLineBreaksComputerFactory = monospaceLineBreaksComputerFactory;
+@@ -768,7 +772,7 @@ export class ViewModelLinesFromProjectedModel implements IViewModelLines {
+ 	public getViewLineData(viewLineNumber: number): ViewLineData {
+ 		const info = this.getViewLineInfo(viewLineNumber);
+ 		const baseViewLineNumber = this.projectedModelLineLineCounts.getPrefixSum(info.modelLineNumber - 1) + 1;
+-		return this.modelLineProjections[info.modelLineNumber - 1].getViewLineData(this.model, info.modelLineNumber, info.modelLineWrappedLineIdx, baseViewLineNumber);
++		return this.modelLineProjections[info.modelLineNumber - 1].getViewLineData(this._lineDataModel, info.modelLineNumber, info.modelLineWrappedLineIdx, baseViewLineNumber);
+ 	}
+ 
+ 	public getViewLinesData(viewStartLineNumber: number, viewEndLineNumber: number, needed: boolean[]): ViewLineData[] {
+@@ -796,7 +800,7 @@ export class ViewModelLinesFromProjectedModel implements IViewModelLines {
+ 				remainingViewLineCount = viewEndLineNumber - viewLineNumber + 1;
+ 			}
+ 			const baseViewLineNumber = this.projectedModelLineLineCounts.getPrefixSum(modelLineIndex) + 1;
+-			line.getViewLinesData(this.model, modelLineIndex + 1, fromViewLineIndex, remainingViewLineCount, baseViewLineNumber, viewLineNumber - viewStartLineNumber, needed, result);
++			line.getViewLinesData(this._lineDataModel, modelLineIndex + 1, fromViewLineIndex, remainingViewLineCount, baseViewLineNumber, viewLineNumber - viewStartLineNumber, needed, result);
+ 
+ 			viewLineNumber += remainingViewLineCount;
+ 
+diff --git a/src/vs/editor/contrib/semanticTokens/browser/documentSemanticTokens.ts b/src/vs/editor/contrib/semanticTokens/browser/documentSemanticTokens.ts
+index 3224aa7b..dd91fb41 100644
+--- a/src/vs/editor/contrib/semanticTokens/browser/documentSemanticTokens.ts
++++ b/src/vs/editor/contrib/semanticTokens/browser/documentSemanticTokens.ts
+@@ -18,6 +18,7 @@ import { ITextModel } from '../../../common/model.js';
+ import { IFeatureDebounceInformation, ILanguageFeatureDebounceService } from '../../../common/services/languageFeatureDebounce.js';
+ import { ILanguageFeaturesService } from '../../../common/services/languageFeatures.js';
+ import { IModelService } from '../../../common/services/model.js';
++import { alternateSemanticTokens } from '../../../common/services/alternateSemanticTokens.js';
+ import { SemanticTokensProviderStyling, toMultilineTokens2 } from '../../../common/services/semanticTokensProviderStyling.js';
+ import { ISemanticTokensStylingService } from '../../../common/services/semanticTokensStyling.js';
+ import { IModelContentChangedEvent } from '../../../common/textModelEvents.js';
+@@ -184,6 +185,8 @@ class ModelSemanticColoring extends Disposable {
+ 			this._fetchDocumentSemanticTokens.schedule(0);
+ 		}));
+ 
++		this._register(alternateSemanticTokens.onDidRequestRefresh(() => this._fetchDocumentSemanticTokens.schedule(0)));
++
+ 		this._fetchDocumentSemanticTokens.schedule(0);
+ 	}
+ 
+@@ -406,6 +409,8 @@ class ModelSemanticColoring extends Disposable {
+ 			this._currentDocumentResponse = new SemanticTokensResponse(provider, tokens.resultId, tokens.data);
+ 
+ 			const result = toMultilineTokens2(tokens, styling, this._model.getLanguageId());
++			const alternateSink = alternateSemanticTokens.sink;
++			const alternateResult = alternateSink ? toMultilineTokens2(tokens, alternateSink.getStyling(provider), this._model.getLanguageId()) : [];
+ 
+ 			// Adjust incoming semantic tokens
+ 			if (pendingChanges.length > 0) {
+@@ -414,7 +419,7 @@ class ModelSemanticColoring extends Disposable {
+ 				// 1. Adjust incoming semantic tokens
+ 				// 2. Request them again
+ 				for (const change of pendingChanges) {
+-					for (const area of result) {
++					for (const area of [...result, ...alternateResult]) {
+ 						for (const singleChange of change.changes) {
+ 							area.applyEdit(singleChange.range, singleChange.text);
+ 						}
+@@ -423,6 +428,7 @@ class ModelSemanticColoring extends Disposable {
+ 			}
+ 
+ 			this._model.tokenization.setSemanticTokens(result, true);
++			alternateSink?.setSemanticTokens(this._model, alternateResult);
+ 		} else {
+ 			this._model.tokenization.setSemanticTokens(null, true);
+ 		}
+diff --git a/src/vs/editor/contrib/semanticTokens/browser/viewportSemanticTokens.ts b/src/vs/editor/contrib/semanticTokens/browser/viewportSemanticTokens.ts
+index a7f6b745..9ddfd569 100644
+--- a/src/vs/editor/contrib/semanticTokens/browser/viewportSemanticTokens.ts
++++ b/src/vs/editor/contrib/semanticTokens/browser/viewportSemanticTokens.ts
+@@ -12,6 +12,7 @@ import { IEditorContribution } from '../../../common/editorCommon.js';
+ import { ITextModel } from '../../../common/model.js';
+ import { getDocumentRangeSemanticTokens, hasDocumentRangeSemanticTokensProvider } from '../common/getSemanticTokens.js';
+ import { isSemanticColoringEnabled, SEMANTIC_HIGHLIGHTING_SETTING_ID } from '../common/semanticTokensConfig.js';
++import { alternateSemanticTokens } from '../../../common/services/alternateSemanticTokens.js';
+ import { toMultilineTokens2 } from '../../../common/services/semanticTokensProviderStyling.js';
+ import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
+ import { IThemeService } from '../../../../platform/theme/common/themeService.js';
+@@ -108,6 +109,7 @@ export class ViewportSemanticTokensContribution extends Disposable implements IE
+ 			this._cancelAll();
+ 			scheduleTokenizeViewport();
+ 		}));
++		this._register(alternateSemanticTokens.onDidRequestRefresh(() => scheduleTokenizeViewport()));
+ 		scheduleTokenizeViewport();
+ 	}
+ 
+@@ -174,6 +176,8 @@ export class ViewportSemanticTokensContribution extends Disposable implements IE
+ 			const { provider, tokens: result } = r;
+ 			const styling = this._semanticTokensStylingService.getStyling(provider);
+ 			model.tokenization.setPartialSemanticTokens(range, toMultilineTokens2(result, styling, model.getLanguageId()));
++			const alternateSink = alternateSemanticTokens.sink;
++			alternateSink?.setPartialSemanticTokens(model, range, toMultilineTokens2(result, alternateSink.getStyling(provider), model.getLanguageId()));
+ 		}).then(() => this._removeOutstandingRequest(request), () => this._removeOutstandingRequest(request));
+ 		return request;
+ 	}
+diff --git a/src/vs/platform/configuration/common/configurations.ts b/src/vs/platform/configuration/common/configurations.ts
+index 29cab285..130b4bc1 100644
+--- a/src/vs/platform/configuration/common/configurations.ts
++++ b/src/vs/platform/configuration/common/configurations.ts
+@@ -9,6 +9,7 @@ import { Disposable } from '../../../base/common/lifecycle.js';
+ import { deepClone, equals } from '../../../base/common/objects.js';
+ import { isEmptyObject, isString } from '../../../base/common/types.js';
+ import { ConfigurationModel } from './configurationModels.js';
++import { enforcedConfiguration } from './enforcedConfiguration.js';
+ import { Extensions, IConfigurationRegistry, IRegisteredConfigurationPropertySchema } from './configurationRegistry.js';
+ import { ILogService, NullLogService } from '../../log/common/log.js';
+ import { IPolicyService, PolicyDefinition, PolicyValue } from '../../policy/common/policy.js';
+@@ -140,6 +141,7 @@ export class PolicyConfiguration extends Disposable implements IPolicyConfigurat
+ 			...Object.keys(this.configurationRegistry.getExcludedConfigurationProperties()),
+ 		]), false);
+ 		this._register(this.policyService.onDidChange(policyNames => this.onDidChangePolicies(policyNames)));
++		this._register(enforcedConfiguration.onDidChange(keys => this.update([...keys], true)));
+ 		this._register(this.defaultConfiguration.onDidChangeConfiguration(async ({ properties }) => this.update(await this.updatePolicyDefinitions(properties), true)));
+ 		return this._configurationModel;
+ 	}
+@@ -257,7 +259,12 @@ export class PolicyConfiguration extends Disposable implements IPolicyConfigurat
+ 		for (const key of keys) {
+ 			const property = configurationProperties[key] ?? excludedConfigurationProperties[key];
+ 			const policyName = property?.policy?.name ?? property?.policyReference?.name;
+-			if (policyName) {
++			const enforcedValue = enforcedConfiguration.values.get(key);
++			if (enforcedValue !== undefined && (!policyName || this.policyService.getPolicyValue(policyName) === undefined)) {
++				if (!equals(this._configurationModel.getValue(key), enforcedValue)) {
++					changed.push([key, enforcedValue]);
++				}
++			} else if (policyName) {
+ 				let policyValue: PolicyValue | ParsedType | undefined = this.policyService.getPolicyValue(policyName);
+ 				// `property.type` may be a single type or a union (e.g. `['array', 'null']`).
+ 				// A string policy value carries a JSON payload that must be parsed unless the
+diff --git a/src/vs/platform/native/common/native.ts b/src/vs/platform/native/common/native.ts
+index 05f48ad4..82018e8f 100644
+--- a/src/vs/platform/native/common/native.ts
++++ b/src/vs/platform/native/common/native.ts
+@@ -15,6 +15,7 @@ import { IV8Profile } from '../../profiling/common/profiling.js';
+ import { AuthInfo, Credentials } from '../../request/common/request.js';
+ import { IPartsSplash } from '../../theme/common/themeService.js';
+ import { AgentsWindowOpenSource, IAgentsWindowDraft, IColorScheme, IOpenedAuxiliaryWindow, IOpenedMainWindow, IOpenEmptyWindowOptions, IOpenWindowOptions, IPoint, IRectangle, IWindowOpenable } from '../../window/common/window.js';
++import { IWebviewSnapshot } from './webviewSnapshot.js';
+ 
+ export interface IToastOptions {
+ 	readonly id: string;
+@@ -308,6 +309,16 @@ export interface ICommonNativeHostService {
+ 	isFullScreen(options?: INativeHostOptions): Promise<boolean>;
+ 	toggleFullScreen(options?: INativeHostOptions): Promise<void>;
+ 
++	/** All displays that are currently connected. */
++	getDisplays(): Promise<INativeDisplay[]>;
++
++	/**
++	 * Waits for changes in the document of a web view of this window and returns them.
++	 * @param frameName Name of the frame that contains the web view.
++	 * @param reset Whether to return the whole document.
++	 */
++	getWebviewSnapshot(frameName: string, reset: boolean): Promise<IWebviewSnapshot | undefined>;
++
+ 	getCursorScreenPoint(): Promise<{ readonly point: IPoint; readonly display: IRectangle }>;
+ 
+ 	isMaximized(options?: INativeHostOptions): Promise<boolean>;
+@@ -485,6 +496,16 @@ export type ThermalState = 'unknown' | 'nominal' | 'fair' | 'serious' | 'critica
+ /**
+  * The type of power save blocker.
+  */
++export interface INativeDisplay {
++	readonly id: number;
++	readonly label: string;
++	readonly bounds: IRectangle;
++	readonly workArea: IRectangle;
++	readonly scaleFactor: number;
++	readonly primary: boolean;
++	readonly internal: boolean;
++}
++
+ export type PowerSaveBlockerType = 'prevent-app-suspension' | 'prevent-display-sleep';
+ 
+ export const INativeHostService = createDecorator<INativeHostService>('nativeHostService');
+diff --git a/src/vs/platform/native/electron-main/nativeHostMainService.ts b/src/vs/platform/native/electron-main/nativeHostMainService.ts
+index 177ec7ef..1f3c3f6b 100644
+--- a/src/vs/platform/native/electron-main/nativeHostMainService.ts
++++ b/src/vs/platform/native/electron-main/nativeHostMainService.ts
+@@ -27,7 +27,9 @@ import { IEnvironmentMainService } from '../../environment/electron-main/environ
+ import { createDecorator, IInstantiationService } from '../../instantiation/common/instantiation.js';
+ import { ILifecycleMainService, IRelaunchOptions } from '../../lifecycle/electron-main/lifecycleMainService.js';
+ import { ILogService } from '../../log/common/log.js';
+-import { FocusMode, IApplicationBadge, ICommonNativeHostService, INativeHostOptions, INativeSystemWideKeybinding, INativeSystemWideKeybindingResult, INativeZipFile, INativeZipOptions, INativeZipProgress, IOpenAgentsWindowOptions, IOSProperties, IOSProxy, IOSProxyConfig, IOSStatistics, IStartTracingOptions, IToastOptions, IToastResult, PowerSaveBlockerType, SystemIdleState, ThermalState } from '../common/native.js';
++import { FocusMode, IApplicationBadge, ICommonNativeHostService, INativeDisplay, INativeHostOptions, INativeSystemWideKeybinding, INativeSystemWideKeybindingResult, INativeZipFile, INativeZipOptions, INativeZipProgress, IOpenAgentsWindowOptions, IOSProperties, IOSProxy, IOSProxyConfig, IOSStatistics, IStartTracingOptions, IToastOptions, IToastResult, PowerSaveBlockerType, SystemIdleState, ThermalState } from '../common/native.js';
++import { IWebviewSnapshot } from '../common/webviewSnapshot.js';
++import { getWebviewSnapshot } from './webviewSnapshot.js';
+ import { IGlobalKeybindingsMainService } from '../../globalKeybindings/electron-main/globalKeybindingsMainService.js';
+ import { IGPUProcessMainService } from '../../gpu/electron-main/gpuProcessMainService.js';
+ import { IProductService } from '../../product/common/productService.js';
+@@ -401,6 +403,18 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
+ 		window?.toggleFullScreen();
+ 	}
+ 
++	async getDisplays(): Promise<INativeDisplay[]> {
++		const primaryId = screen.getPrimaryDisplay().id;
++
++		return screen.getAllDisplays().map(({ id, label, bounds, workArea, scaleFactor, internal }) => ({ id, label, bounds, workArea, scaleFactor, internal, primary: id === primaryId }));
++	}
++
++	async getWebviewSnapshot(windowId: number | undefined, frameName: string, reset: boolean): Promise<IWebviewSnapshot | undefined> {
++		const contents = this.codeWindowById(windowId)?.win?.webContents;
++
++		return contents ? getWebviewSnapshot(contents, frameName, reset) : undefined;
++	}
++
+ 	async getCursorScreenPoint(windowId: number | undefined): Promise<{ readonly point: IPoint; readonly display: IRectangle }> {
+ 		const point = screen.getCursorScreenPoint();
+ 		const display = screen.getDisplayNearestPoint(point);
+diff --git a/src/vs/workbench/services/auxiliaryWindow/browser/auxiliaryWindowService.ts b/src/vs/workbench/services/auxiliaryWindow/browser/auxiliaryWindowService.ts
+index abf2104c..b35d2940 100644
+--- a/src/vs/workbench/services/auxiliaryWindow/browser/auxiliaryWindowService.ts
++++ b/src/vs/workbench/services/auxiliaryWindow/browser/auxiliaryWindowService.ts
+@@ -58,6 +58,9 @@ export interface IAuxiliaryWindowOpenOptions {
+ 	readonly disableMaximize?: boolean;
+ 	readonly noBackgroundThrottling?: boolean;
+ 	readonly backgroundColor?: string;
++
++	/** Called with the empty window, before anything is added to its document. */
++	readonly prepareWindow?: (window: Window) => void;
+ }
+ 
+ export interface IAuxiliaryWindowService {
+@@ -282,6 +285,8 @@ export class BrowserAuxiliaryWindowService extends Disposable implements IAuxili
+ 			throw new Error(localize('unableToOpenWindowError', "Unable to open a new window."));
+ 		}
+ 
++		options?.prepareWindow?.(targetWindow);
++
+ 		// Add a `vscodeWindowId` property to identify auxiliary windows
+ 		const resolvedWindowId = await this.resolveWindowId(targetWindow);
+ 		ensureCodeWindow(targetWindow, resolvedWindowId);
+diff --git a/src/vs/workbench/services/textMate/browser/textMateTokenizationFeature.ts b/src/vs/workbench/services/textMate/browser/textMateTokenizationFeature.ts
+index b271a9b9..fd34d17f 100644
+--- a/src/vs/workbench/services/textMate/browser/textMateTokenizationFeature.ts
++++ b/src/vs/workbench/services/textMate/browser/textMateTokenizationFeature.ts
+@@ -4,8 +4,16 @@
+  *--------------------------------------------------------------------------------------------*/
+ 
+ import { createDecorator } from '../../../../platform/instantiation/common/instantiation.js';
++import { Event } from '../../../../base/common/event.js';
++import { IDisposable } from '../../../../base/common/lifecycle.js';
++import { ITokenizationRegistry, ITokenizationSupport } from '../../../../editor/common/languages.js';
++import { IWorkbenchColorTheme } from '../../themes/common/workbenchThemeService.js';
+ import type { IGrammar } from 'vscode-textmate';
+ 
++export interface IThemedTokenizationRegistry extends IDisposable {
++	readonly registry: ITokenizationRegistry<ITokenizationSupport>;
++}
++
+ export const ITextMateTokenizationService = createDecorator<ITextMateTokenizationService>('textMateTokenizationFeature');
+ 
+ export interface ITextMateTokenizationService {
+@@ -13,5 +21,14 @@ export interface ITextMateTokenizationService {
+ 
+ 	createTokenizer(languageId: string): Promise<IGrammar | null>;
+ 
++	/** Fired when the available grammars changed. */
++	readonly onDidChangeGrammars: Event<void>;
++
++	/**
++	 * Creates a tokenization registry for all grammars that uses the given theme and
++	 * not the active one. The caller must dispose the result.
++	 */
++	createThemedTokenizationRegistry(theme: IWorkbenchColorTheme): Promise<IThemedTokenizationRegistry>;
++
+ 	startDebugMode(printFn: (str: string) => void, onStop: () => void): void;
+ }
+diff --git a/src/vs/workbench/services/textMate/browser/textMateTokenizationFeatureImpl.ts b/src/vs/workbench/services/textMate/browser/textMateTokenizationFeatureImpl.ts
+index fc7f3e7f..ee68547f 100644
+--- a/src/vs/workbench/services/textMate/browser/textMateTokenizationFeatureImpl.ts
++++ b/src/vs/workbench/services/textMate/browser/textMateTokenizationFeatureImpl.ts
+@@ -8,6 +8,7 @@ import * as domStylesheets from '../../../../base/browser/domStylesheets.js';
+ import { equals as equalArray } from '../../../../base/common/arrays.js';
+ import { Color } from '../../../../base/common/color.js';
+ import { onUnexpectedError } from '../../../../base/common/errors.js';
++import { Emitter } from '../../../../base/common/event.js';
+ import { Disposable, DisposableStore, IDisposable } from '../../../../base/common/lifecycle.js';
+ import { FileAccess, nodeModulesAsarUnpackedPath, nodeModulesPath } from '../../../../base/common/network.js';
+ import { IObservable, observableFromEvent } from '../../../../base/common/observable.js';
+@@ -18,6 +19,7 @@ import { URI } from '../../../../base/common/uri.js';
+ import { StandardTokenType } from '../../../../editor/common/encodedTokenAttributes.js';
+ import { ITokenizationSupport, LazyTokenizationSupport, TokenizationRegistry } from '../../../../editor/common/languages.js';
+ import { ILanguageService } from '../../../../editor/common/languages/language.js';
++import { TokenizationRegistry as TokenizationRegistryImpl } from '../../../../editor/common/tokenizationRegistry.js';
+ import { generateTokensCSSForColorMap, generateTokensCSSForFontMap } from '../../../../editor/common/languages/supports/tokenization.js';
+ import * as nls from '../../../../nls.js';
+ import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
+@@ -29,7 +31,7 @@ import { IProgressService, ProgressLocation } from '../../../../platform/progres
+ import { ITelemetryService } from '../../../../platform/telemetry/common/telemetry.js';
+ import { IWorkbenchEnvironmentService } from '../../environment/common/environmentService.js';
+ import { ExtensionMessageCollector, IExtensionPointUser } from '../../extensions/common/extensionsRegistry.js';
+-import { ITextMateTokenizationService } from './textMateTokenizationFeature.js';
++import { ITextMateTokenizationService, IThemedTokenizationRegistry } from './textMateTokenizationFeature.js';
+ import { TextMateTokenizationSupport } from './tokenizationSupport/textMateTokenizationSupport.js';
+ import { TokenizationSupportWithLineLimit } from './tokenizationSupport/tokenizationSupportWithLineLimit.js';
+ import { ThreadedBackgroundTokenizerFactory } from './backgroundTokenization/threadedBackgroundTokenizerFactory.js';
+@@ -44,6 +46,9 @@ export class TextMateTokenizationFeature extends Disposable implements ITextMate
+ 	private static reportTokenizationTimeCounter = { sync: 0, async: 0 };
+ 	public _serviceBrand: undefined;
+ 
++	private readonly _onDidChangeGrammars = this._register(new Emitter<void>());
++	readonly onDidChangeGrammars = this._onDidChangeGrammars.event;
++
+ 	private readonly _styleElement: HTMLStyleElement;
+ 	private readonly _createdModes: string[];
+ 	private readonly _encounteredLanguages: boolean[];
+@@ -141,6 +146,8 @@ export class TextMateTokenizationFeature extends Disposable implements ITextMate
+ 		for (const createdMode of this._createdModes) {
+ 			TokenizationRegistry.getOrCreate(createdMode);
+ 		}
++
++		this._onDidChangeGrammars.fire();
+ 	}
+ 
+ 	private _validateGrammarDefinition(extension: IExtensionPointUser<ITMSyntaxExtensionPoint[]>, grammar: ITMSyntaxExtensionPoint): IValidGrammarDefinition | null {
+@@ -262,26 +269,63 @@ export class TextMateTokenizationFeature extends Disposable implements ITextMate
+ 			return this._grammarFactory;
+ 		}
+ 
+-		const [vscodeTextmate, vscodeOniguruma] = await Promise.all([importAMDNodeModule<typeof import('vscode-textmate')>('vscode-textmate', 'release/main.js'), this._getVSCodeOniguruma()]);
+-		const onigLib: Promise<IOnigLib> = Promise.resolve({
+-			createOnigScanner: (sources: string[]) => vscodeOniguruma.createOnigScanner(sources),
+-			createOnigString: (str: string) => vscodeOniguruma.createOnigString(str)
+-		});
++		const grammarFactory = await this._newGrammarFactory();
+ 
+ 		// Avoid duplicate instantiations
+ 		if (this._grammarFactory) {
++			grammarFactory.dispose();
+ 			return this._grammarFactory;
+ 		}
+ 
+-		this._grammarFactory = new TMGrammarFactory({
++		this._grammarFactory = grammarFactory;
++		this._updateTheme(this._themeService.getColorTheme(), true);
++
++		return this._grammarFactory;
++	}
++
++	private async _newGrammarFactory(): Promise<TMGrammarFactory> {
++		const [vscodeTextmate, vscodeOniguruma] = await Promise.all([importAMDNodeModule<typeof import('vscode-textmate')>('vscode-textmate', 'release/main.js'), this._getVSCodeOniguruma()]);
++		const onigLib: Promise<IOnigLib> = Promise.resolve({
++			createOnigScanner: (sources: string[]) => vscodeOniguruma.createOnigScanner(sources),
++			createOnigString: (str: string) => vscodeOniguruma.createOnigString(str)
++		});
++
++		return new TMGrammarFactory({
+ 			logTrace: (msg: string) => this._logService.trace(msg),
+ 			logError: (msg: string, err: unknown) => this._logService.error(msg, err),
+ 			readFile: (resource: URI) => this._extensionResourceLoaderService.readExtensionResource(resource)
+ 		}, this._grammarDefinitions || [], vscodeTextmate, onigLib);
++	}
+ 
+-		this._updateTheme(this._themeService.getColorTheme(), true);
++	public async createThemedTokenizationRegistry(theme: IWorkbenchColorTheme): Promise<IThemedTokenizationRegistry> {
++		const store = new DisposableStore();
++		const grammarFactory = store.add(await this._newGrammarFactory());
++		grammarFactory.setTheme({ name: theme.label, settings: theme.tokenColors }, theme.tokenColorMap);
+ 
+-		return this._grammarFactory;
++		const registry = new TokenizationRegistryImpl<ITokenizationSupport>();
++		for (const { language } of this._grammarDefinitions ?? []) {
++			if (!language) {
++				continue;
++			}
++			const support = new LazyTokenizationSupport(async () => {
++				if (!grammarFactory.has(language)) {
++					return null;
++				}
++				const encodedLanguageId = this._languageService.languageIdCodec.encodeLanguageId(language);
++				const r = await grammarFactory.createGrammar(language, encodedLanguageId);
++				if (!r.grammar) {
++					return null;
++				}
++				const maxLineLength = observableConfigValue<number>('editor.maxTokenizationLineLength', language, -1, this._configurationService);
++				const tokenization = new TextMateTokenizationSupport(r.grammar, r.initialState, r.containsEmbeddedLanguages, undefined, () => false, () => { }, false);
++				return new TokenizationSupportWithLineLimit(encodedLanguageId, tokenization, tokenization, maxLineLength);
++			});
++			store.add(support);
++			store.add(registry.registerFactory(language, support));
++		}
++		registry.setColorMap(toColorMap(theme.tokenColorMap));
++
++		return { registry, dispose: () => store.dispose() };
+ 	}
+ 
+ 	private async _createTokenizationSupport(languageId: string): Promise<ITokenizationSupport & IDisposable | null> {
+diff --git a/src/vs/workbench/test/electron-browser/workbenchTestServices.ts b/src/vs/workbench/test/electron-browser/workbenchTestServices.ts
+index a3c9626f..2dde7a87 100644
+--- a/src/vs/workbench/test/electron-browser/workbenchTestServices.ts
++++ b/src/vs/workbench/test/electron-browser/workbenchTestServices.ts
+@@ -126,6 +126,8 @@ export class TestNativeHostService implements INativeHostService {
+ 	async isWindowAlwaysOnTop(options?: INativeHostOptions): Promise<boolean> { return false; }
+ 	async toggleWindowAlwaysOnTop(options?: INativeHostOptions): Promise<void> { }
+ 	async setWindowAlwaysOnTop(alwaysOnTop: boolean, options?: INativeHostOptions): Promise<void> { }
++	async getDisplays() { return []; }
++	async getWebviewSnapshot() { return undefined; }
+ 	async getCursorScreenPoint(): Promise<{ readonly point: IPoint; readonly display: IRectangle }> { throw new Error('Method not implemented.'); }
+ 	async positionWindow(position: IRectangle, options?: INativeHostOptions): Promise<void> { }
+ 	async updateWindowControls(options: { height?: number; backgroundColor?: string; foregroundColor?: string }): Promise<void> { }
+diff --git a/src/vs/workbench/workbench.desktop.main.ts b/src/vs/workbench/workbench.desktop.main.ts
+index 5278709d..669df73d 100644
+--- a/src/vs/workbench/workbench.desktop.main.ts
++++ b/src/vs/workbench/workbench.desktop.main.ts
+@@ -221,6 +221,12 @@ import './contrib/keybindingsExport/electron-browser/keybindingsExport.contribut
+ // System-wide (OS global) Keybindings
+ import './contrib/keybindings/electron-browser/systemWideKeybindings.contribution.js';
+ 
++// Presentation Mode
++import './contrib/presentation/electron-browser/presentation.contribution.js';
++
++// Student Mode
++import './contrib/studentMode/browser/studentMode.contribution.js';
++
+ //#endregion
+ 
+ 

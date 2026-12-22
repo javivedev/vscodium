@@ -9,6 +9,9 @@ else
   cp -rp src/stable/* vscode/
 fi
 
+# sources of Presentation Mode and Student Mode, used by patches/90-presentation-mode.patch
+cp -rp src/presentation/* vscode/
+
 cp -f LICENSE vscode/LICENSE.txt
 
 cd vscode || { echo "'vscode' dir not found"; exit 1; }
