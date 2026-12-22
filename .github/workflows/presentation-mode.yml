@@ -2,6 +2,10 @@ name: Presentation Mode
 
 on:
   workflow_dispatch:
+    inputs:
+      with_upstream:
+        type: boolean
+        description: Incluir las novedades de VSCodium que aún no has aceptado
   push:
     branches:
       - master
@@ -47,7 +51,7 @@ env:
 
 jobs:
   macos-arm64:
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 180
     permissions:
       contents: read
@@ -55,7 +59,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: ${{ inputs.with_upstream && '0' || '1' }}
           persist-credentials: false
+
+      # only in this temporary copy
+      - name: Merge the changes of VSCodium
+        if: inputs.with_upstream
+        run: |
+          git fetch --no-tags https://github.com/VSCodium/vscodium.git master
+          git -c user.name=sync -c user.email=sync@localhost merge --no-edit FETCH_HEAD
 
       - name: Setup Node.js environment
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0

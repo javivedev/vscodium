@@ -1,0 +1,206 @@
+# Opens a pull request with the new changes of VSCodium/vscodium.
+# Nothing reaches master until that pull request is merged.
+name: Upstream Sync
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: 23 14 * * *
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  UPSTREAM_OWNER: VSCodium
+  UPSTREAM_REPOSITORY: VSCodium/vscodium
+  UPSTREAM_BRANCH: master
+
+jobs:
+  check:
+    if: github.repository != 'VSCodium/vscodium'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      needed: ${{ steps.compare.outputs.needed }}
+      number: ${{ steps.compare.outputs.number }}
+      commits: ${{ steps.compare.outputs.commits }}
+      base: ${{ steps.compare.outputs.base }}
+      head: ${{ steps.compare.outputs.head }}
+      old_tag: ${{ steps.compare.outputs.old_tag }}
+      new_tag: ${{ steps.compare.outputs.new_tag }}
+      merge: ${{ steps.merge.outputs.result }}
+      conflicts: ${{ steps.merge.outputs.conflicts }}
+      patches: ${{ steps.patches.outputs.result }}
+      failed_patch: ${{ steps.patches.outputs.failed }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Look for new changes
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --no-tags "https://github.com/${UPSTREAM_REPOSITORY}.git" "${UPSTREAM_BRANCH}"
+          BASE=$( git rev-parse HEAD )
+          HEAD=$( git rev-parse FETCH_HEAD )
+          COMMITS=$( git rev-list --count "${BASE}..${HEAD}" )
+
+          PULLS=$( gh api "repos/${GITHUB_REPOSITORY}/pulls?state=all&base=master&head=${UPSTREAM_OWNER}:${UPSTREAM_BRANCH}&per_page=100" )
+          NUMBER=$( jq -r '[.[] | select(.state == "open")][0].number // empty' <<< "${PULLS}" )
+          # already checked, or closed on purpose without merging
+          KNOWN=$( jq -r --arg marker "checked ${HEAD} on ${BASE}" --arg head "${HEAD}" \
+            'any(.[]; (.state == "open" and ((.body // "") | contains($marker))) or (.state == "closed" and .merged_at == null and .head.sha == $head))' <<< "${PULLS}" )
+
+          NEEDED=yes
+          if [[ "${COMMITS}" == "0" || "${KNOWN}" == "true" ]]; then
+            NEEDED=no
+          fi
+
+          {
+            echo "needed=${NEEDED}"
+            echo "number=${NUMBER}"
+            echo "commits=${COMMITS}"
+            echo "base=${BASE}"
+            echo "head=${HEAD}"
+            echo "old_tag=$( git show "${BASE}:upstream/stable.json" | jq -r .tag )"
+            echo "new_tag=$( git show "${HEAD}:upstream/stable.json" | jq -r .tag )"
+          } >> "${GITHUB_OUTPUT}"
+          echo "${COMMITS} new commits, pull request needed: ${NEEDED}" >> "${GITHUB_STEP_SUMMARY}"
+
+      # only in this temporary copy
+      - name: Try to merge
+        id: merge
+        if: steps.compare.outputs.needed == 'yes'
+        env:
+          HEAD: ${{ steps.compare.outputs.head }}
+        run: |
+          if git -c user.name=sync -c user.email=sync@localhost merge --no-edit "${HEAD}"; then
+            echo "result=ok" >> "${GITHUB_OUTPUT}"
+          else
+            {
+              echo "result=conflict"
+              echo "conflicts=$( git diff --name-only --diff-filter=U | paste -sd ' ' - )"
+            } >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Try to apply the patches
+        id: patches
+        if: steps.merge.outputs.result == 'ok'
+        env:
+          DISABLE_UPDATE: "yes"
+          OS_NAME: osx
+          VSCODE_LATEST: "no"
+          VSCODE_QUALITY: stable
+        run: |
+          ( . ./get_repo.sh )
+
+          # prepare_vscode.sh first applies all patches and then installs the
+          # dependencies with node and npm, which is not needed here
+          mkdir -p "${RUNNER_TEMP}/bin"
+          for name in node npm; do
+            printf '#!/bin/sh\ntouch "%s"\nexit 1\n' "${RUNNER_TEMP}/patched" > "${RUNNER_TEMP}/bin/${name}"
+            chmod +x "${RUNNER_TEMP}/bin/${name}"
+          done
+          PATH="${RUNNER_TEMP}/bin:${PATH}" RELEASE_VERSION=0.0.0 ./prepare_vscode.sh > "${RUNNER_TEMP}/patches.log" 2>&1 || true
+
+          if [[ -f "${RUNNER_TEMP}/patched" ]]; then
+            echo "result=ok" >> "${GITHUB_OUTPUT}"
+          else
+            tail -n 40 "${RUNNER_TEMP}/patches.log"
+            {
+              echo "result=failed"
+              echo "failed=$( sed -n 's|^failed to apply patch .*/||p' "${RUNNER_TEMP}/patches.log" | head -n 1 )"
+            } >> "${GITHUB_OUTPUT}"
+          fi
+
+  pull-request:
+    needs: check
+    if: needs.check.outputs.needed == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+
+    steps:
+      - name: Open or update the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ needs.check.outputs.number }}
+          COMMITS: ${{ needs.check.outputs.commits }}
+          BASE: ${{ needs.check.outputs.base }}
+          HEAD: ${{ needs.check.outputs.head }}
+          OLD_TAG: ${{ needs.check.outputs.old_tag }}
+          NEW_TAG: ${{ needs.check.outputs.new_tag }}
+          MERGE: ${{ needs.check.outputs.merge }}
+          CONFLICTS: ${{ needs.check.outputs.conflicts }}
+          PATCHES: ${{ needs.check.outputs.patches }}
+          FAILED_PATCH: ${{ needs.check.outputs.failed_patch }}
+        run: |
+          if [[ "${OLD_TAG}" == "${NEW_TAG}" ]]; then
+            TITLE="Novedades de VSCodium (VS Code ${NEW_TAG})"
+            VERSION="VS Code sigue en la versión ${NEW_TAG}."
+          else
+            TITLE="Novedades de VSCodium: VS Code ${OLD_TAG} → ${NEW_TAG}"
+            VERSION="VS Code pasa de la versión ${OLD_TAG} a la ${NEW_TAG}."
+          fi
+
+          MANUAL='Hazlo en tu copia local y, al subirlo, este pull request se cerrará solo:
+
+          ```bash
+          git switch master && git pull
+          git fetch upstream && git merge upstream/master
+          ```
+
+          Después sigue los pasos de `docs/presentation-mode/desarrollo.md` y sube el resultado con `git push origin master`.'
+
+          if [[ "${MERGE}" != "ok" ]]; then
+            STATUS="❌ **No lo aceptes desde aquí.** Hay conflictos en: \`${CONFLICTS}\`. ${MANUAL}"
+          elif [[ "${PATCHES}" != "ok" ]]; then
+            STATUS="❌ **No lo aceptes todavía.** Ya no se puede aplicar \`${FAILED_PATCH:-un parche}\` a la versión nueva, así que la app no se compilaría. ${MANUAL}"
+          else
+            STATUS='✅ **Se puede combinar con tu trabajo.** No hay conflictos y los parches se aplican, incluido el del modo presentación.
+
+          Esto no compila la app. Para probarla completa antes de aceptar, abre **Actions → Presentation Mode → Run workflow** y marca la casilla de las novedades.
+
+          Para aceptar, usa **Create a merge commit**, no *Squash* ni *Rebase*: con esos, los mismos cambios volverían a aparecer la próxima vez.'
+          fi
+
+          BODY="Commits nuevos en ${UPSTREAM_REPOSITORY}: ${COMMITS}. ${VERSION}
+
+          ${STATUS}
+
+          Tu rama \`master\` no cambia hasta que aceptes. Si VSCodium publica algo más, aparecerá en este mismo pull request y la comprobación se repetirá al día siguiente. Si no lo quieres, ciérralo: se abrirá otro cuando haya más novedades.
+
+          <!-- checked ${HEAD} on ${BASE} -->"
+
+          # without the indentation of this file
+          BODY=$( sed 's/^          //' <<< "${BODY}" )
+
+          if [[ -n "${NUMBER}" ]]; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/pulls/${NUMBER}" -f title="${TITLE}" -f body="${BODY}" --jq .html_url >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+
+          if ! RESPONSE=$( gh api -X POST "repos/${GITHUB_REPOSITORY}/pulls" \
+            -f title="${TITLE}" -f body="${BODY}" -f base=master -f head="${UPSTREAM_OWNER}:${UPSTREAM_BRANCH}" \
+            -F maintainer_can_modify=false ); then
+            echo "${RESPONSE}"
+            echo "::error::Could not open the pull request. Enable 'Allow GitHub Actions to create and approve pull requests' in Settings > Actions > General."
+            exit 1
+          fi
+          jq -r .html_url <<< "${RESPONSE}" >> "${GITHUB_STEP_SUMMARY}"
+
+          # assigning sends a notification
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/$( jq -r .number <<< "${RESPONSE}" )/assignees" \
+            -f "assignees[]=${GITHUB_REPOSITORY_OWNER}" --silent || true

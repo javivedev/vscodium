@@ -65,6 +65,14 @@ Comprobación manual antes de publicar, con un proyector: pantalla completa, des
 
 ## Actualizar a una versión nueva de VSCodium
 
+La tarea **Upstream Sync** (`.github/workflows/upstream-sync.yml`) busca novedades cada día y abre un pull request con ellas. Indica si hay conflictos y si los parches se aplican a la versión nueva. `master` no cambia hasta que se acepta. También se puede lanzar a mano en **Actions → Upstream Sync → Run workflow**.
+
+- Necesita **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests**.
+- Acéptalo con **Create a merge commit**. Con *Squash* o *Rebase*, los mismos cambios vuelven a aparecer la próxima vez.
+- Para compilar y probar la app con las novedades antes de aceptarlas, lanza **Presentation Mode** con la casilla marcada.
+
+Si hay conflictos, o si un parche no se aplica, hazlo a mano:
+
 ```bash
 git fetch upstream
 git merge upstream/master
