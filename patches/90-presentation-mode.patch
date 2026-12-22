@@ -820,6 +820,19 @@ index 177ec7ef..1f3c3f6b 100644
  	async getCursorScreenPoint(windowId: number | undefined): Promise<{ readonly point: IPoint; readonly display: IRectangle }> {
  		const point = screen.getCursorScreenPoint();
  		const display = screen.getDisplayNearestPoint(point);
+diff --git a/src/vs/workbench/contrib/relauncher/browser/relauncher.contribution.ts b/src/vs/workbench/contrib/relauncher/browser/relauncher.contribution.ts
+index 2c957a97..259fcc45 100644
+--- a/src/vs/workbench/contrib/relauncher/browser/relauncher.contribution.ts
++++ b/src/vs/workbench/contrib/relauncher/browser/relauncher.contribution.ts
+@@ -130,7 +130,7 @@ export class SettingsChangeRelauncher extends Disposable implements IWorkbenchCo
+ 			return;
+ 		}
+ 
+-		this.update(e.source !== ConfigurationTarget.DEFAULT /* do not ask to relaunch if defaults changed */);
++		this.update(e.source !== ConfigurationTarget.DEFAULT /* do not ask to relaunch if defaults changed */ && e.source !== ConfigurationTarget.MEMORY /* or for values that a restart discards */);
+ 	}
+ 
+ 	private isTurningOnSyncInProgress(): boolean {
 diff --git a/src/vs/workbench/services/auxiliaryWindow/browser/auxiliaryWindowService.ts b/src/vs/workbench/services/auxiliaryWindow/browser/auxiliaryWindowService.ts
 index abf2104c..b35d2940 100644
 --- a/src/vs/workbench/services/auxiliaryWindow/browser/auxiliaryWindowService.ts

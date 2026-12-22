@@ -42,10 +42,10 @@ if [[ "${OS_NAME}" == "linux" ]]; then
   # Wayland does not let an application choose the display of its windows, XWayland does
   sed -i '/^ELECTRON=/r /dev/stdin' resources/linux/bin/code.sh <<'EOF'
 if [ "$XDG_SESSION_TYPE" = "wayland" ] && [ -n "$DISPLAY" ]; then
-	case "$1 $*" in
-		"tunnel "* | "serve-web "* | "agent "* | *--ozone-platform* ) ;;
-		* ) set -- --ozone-platform=x11 "$@" ;;
-	esac
+  case "$1 $*" in
+    "tunnel "* | "serve-web "* | "agent "* | *--ozone-platform* ) ;;
+    * ) set -- --ozone-platform=x11 "$@" ;;
+  esac
 fi
 EOF
   grep -q "ozone-platform=x11" resources/linux/bin/code.sh

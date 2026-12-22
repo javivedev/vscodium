@@ -91,8 +91,11 @@ writeFileSync(join(workspace, 'clase.ipynb'), JSON.stringify({
 	metadata: { language_info: { name: 'python' } }, nbformat: 4, nbformat_minor: 5,
 }));
 writeFileSync(join(workspace, 'LEEME.md'), '# Vista previa\n\nUn parrafo.\n');
-const git = (...a) => execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.com', ...a], { cwd: workspace, encoding: 'utf8' });
+const git = (...a) => execFileSync('git', a, { cwd: workspace, encoding: 'utf8' });
 git('init', '-q', '-b', 'main');
+// the application commits too, and a clean computer has no identity
+git('config', 'user.name', 'test');
+git('config', 'user.email', 'test@example.com');
 git('add', '.');
 git('commit', '-qm', 'inicio');
 
@@ -130,6 +133,16 @@ const simulatedDisplay = await app.evaluate(({ screen }) => {
 	globalThis.__displays = [first, second ?? { ...first, id: 987654, label: 'Simulated' }];
 	screen.getAllDisplays = () => globalThis.__displays;
 	return !second;
+});
+
+// dialogs of the system are not in the page, and they block the window on Windows
+await app.evaluate(({ dialog }) => {
+	globalThis.__dialogs = [];
+	dialog.showMessageBox = async (...a) => {
+		const options = a.at(-1);
+		globalThis.__dialogs.push(options.message);
+		return { response: options.cancelId ?? 0, checkboxChecked: false };
+	};
 });
 
 // #region Helpers
@@ -184,6 +197,49 @@ async function start() {
 	}
 }
 
+// clicks a file, so that the keyboard is in the window again and not in a web view
+async function focusExplorer() {
+	if (!await main.locator('.explorer-folders-view').isVisible()) {
+		await main.locator('.part.activitybar .codicon-explorer-view-icon').first().click();
+	}
+	await main.locator('.explorer-folders-view .monaco-list-row', { hasText: 'app.ts' }).click();
+}
+
+async function noDialog() {
+	const dialog = await main.evaluate(() => document.querySelector('.monaco-dialog-box')?.textContent) ?? (await app.evaluate(() => globalThis.__dialogs)).join();
+	assert(!dialog, `unexpected dialog: ${dialog}`);
+}
+
+async function focusPreview() {
+	// hidden web views of other editors stay in the page
+	const center = () => main.evaluate(() => {
+		for (const frame of document.querySelectorAll('iframe.webview.ready')) {
+			const { x, y, width, height } = frame.getBoundingClientRect();
+			if (width && document.elementFromPoint(x + width / 2, y + height / 2) === frame) {
+				return [x + width / 2, y + height / 2];
+			}
+		}
+		return undefined;
+	});
+	await until('preview is ready', center, 15000);
+	await sleep(1000);
+	await main.mouse.click(...await center());
+	await until('preview has the focus', () => main.evaluate(() => document.activeElement?.tagName === 'IFRAME'));
+}
+
+async function paletteOpens() {
+	await main.keyboard.press('F1');
+	const opened = await main.waitForSelector('.quick-input-widget:not([style*="display: none"]) input', { timeout: 3000 }).then(() => true, () => false);
+	await main.keyboard.press('Escape');
+	return opened;
+}
+
+async function focusState() {
+	const inPage = page => page?.evaluate(() => `${document.activeElement?.tagName}.${document.activeElement?.className} hasFocus=${document.hasFocus()}`).catch(e => e.message);
+	const native = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(w => `${w.id}:${w.isFocused()}`).join()).catch(e => e.message);
+	return `teacher ${await inPage(main)}; presentation ${await inPage(aux())}; windows ${native}`;
+}
+
 async function freshEditor(file = 'app.ts') {
 	await open(file);
 	await key('Meta+ArrowUp');
@@ -199,6 +255,20 @@ test('1. the teacher works in dark mode', async () => {
 	await open('app.ts');
 	assert(await main.evaluate(() => document.querySelector('.monaco-workbench').classList.contains('vs-dark')), 'main window is not dark');
 	assert(await background(main, '.part.editor .monaco-editor .monaco-editor-background') < 80, 'editor is not dark');
+});
+
+// without a presentation, to compare with 10a
+let keysWorkInPreview = true;
+test('1b. keyboard in a web view without a presentation', async () => {
+	await open('LEEME.md');
+	await command('Markdown: Open Preview');
+	await focusPreview();
+	keysWorkInPreview = await paletteOpens();
+	const state = keysWorkInPreview ? '' : `the keys do not arrive: ${await focusState()}`;
+	await focusExplorer();
+	await command('View: Close All Editors');
+	await open('app.ts');
+	return state;
 });
 
 test('2-4. a second native window opens in light mode', async () => {
@@ -217,6 +287,7 @@ test('2-4. a second native window opens in light mode', async () => {
 	assert(await background(aux(), '.presentation-mirror .monaco-editor-background') > 200, 'presentation editor is not light');
 	assert(await background(aux(), '.presentation-root .part.sidebar') > 200, 'presentation side bar is not light');
 	assert(await background(main, '.part.sidebar') < 80, 'the theme of the teacher changed');
+	await noDialog();
 	return simulatedDisplay ? 'the second display is simulated' : 'on its own display';
 });
 
@@ -371,6 +442,12 @@ test('10a. notebooks and web views', async () => {
 	await open('LEEME.md');
 	await command('Markdown: Open Preview');
 	await until('preview is visible', async () => (await webviewText()).includes('Un parrafo.'), 15000);
+	if (keysWorkInPreview) {
+		await focusPreview();
+		assert(await paletteOpens(), 'the presentation takes the keyboard of a web view');
+	} else {
+		await focusExplorer();
+	}
 	await command('View: Close All Editors');
 	await open('app.ts');
 });
@@ -462,6 +539,8 @@ test('stop closes only the presentation', async () => {
 	await command('View: Stop Presentation');
 	await until('window closes', () => !aux());
 	assert(!(await main.evaluate(() => document.querySelector('.part.statusbar').textContent)).includes('Presenting'), 'indicator is still visible');
+	await sleep(500);
+	await noDialog();
 	await freshEditor();
 	await type('fin');
 	await until('the teacher can continue', async () => (await main.evaluate(() => document.querySelector('.part.editor .view-lines').textContent)).startsWith('fin'));
@@ -515,6 +594,7 @@ for (const { name, run } of tests) {
 	} catch (error) {
 		failed++;
 		console.log(`FAIL  ${name}: ${error.message.split('\n')[0]}`);
+		console.log(`      focus: ${await focusState()}`);
 		const folder = process.env.PM_SCREENSHOTS;
 		if (folder) {
 			mkdirSync(folder, { recursive: true });
@@ -522,16 +602,25 @@ for (const { name, run } of tests) {
 			await main.screenshot({ path: join(folder, `${file}-main.png`) }).catch(() => { });
 			await aux()?.screenshot({ path: join(folder, `${file}-aux.png`) }).catch(() => { });
 		}
+		// one failure must not break the scenarios that follow
 		await main.keyboard.press('Escape');
+		await focusExplorer().catch(() => { });
 	}
 }
 if (errors.length) {
 	failed++;
 	console.log(`FAIL  errors were logged:\n${[...new Set(errors)].join('\n').slice(0, 4000)}`);
 }
+const exited = new Promise(r => app.process().once('exit', r));
 await app.evaluate(({ app }) => app.exit(0)).catch(() => { });
+await Promise.race([exited, sleep(10000)]);
 if (!args.includes('--keep') && existsSync(temp)) {
-	rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+	try {
+		rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+	} catch (error) {
+		// on Windows a process that is still closing can lock it
+		console.log(`cannot delete ${temp}: ${error.code}`);
+	}
 }
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);
