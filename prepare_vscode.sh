@@ -291,4 +291,8 @@ elif [[ "${OS_NAME}" == "windows" ]]; then
   sed -i 's|Microsoft Corporation|VSCodium|' build/win32/code.iss
 fi
 
+if [[ "${PRESENTATION_EDITION}" == "yes" ]]; then
+  . ../build/presentation_identity.sh
+fi
+
 cd ..

@@ -14,14 +14,17 @@ on:
       - "patches/**"
       - "test/presentation-mode/**"
       - "upstream/**"
+      - "build/**"
       - "*.sh"
       - ".github/workflows/presentation-mode.yml"
+      - ".github/workflows/presentation-packages.yml"
   pull_request:
     paths:
       - "src/presentation/**"
       - "patches/**"
       - "test/presentation-mode/**"
       - "upstream/**"
+      - "build/**"
       - "*.sh"
       - ".github/workflows/presentation-mode.yml"
 

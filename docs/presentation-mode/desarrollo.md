@@ -63,6 +63,18 @@ La prueba completa abre ventanas reales con un perfil temporal y no toca tus aju
 
 Comprobación manual antes de publicar, con un proyector: pantalla completa, desconectar y conectar el cable, y suspender el equipo.
 
+## Instaladores de Linux y Windows
+
+`.github/workflows/presentation-packages.yml` compila una vez por sistema, empaqueta para x64 y arm64 con los mismos scripts que VSCodium y después instala cada paquete en un equipo de su procesador y ejecuta la prueba completa. Se lanza al subir cambios a `master` o a mano, en **Actions → Presentation Mode - Linux & Windows**.
+
+`PRESENTATION_EDITION=yes` hace que `prepare_vscode.sh` use `build/presentation_identity.sh`, que da a la aplicación su nombre, sus identificadores y sus carpetas. Los identificadores `win32*AppId` no deben cambiar: Windows los usa para reconocer una versión anterior.
+
+## Publicar una versión
+
+En **Actions → Presentation Mode - Release**, pulsa **Run workflow**. Toma los instaladores de la última compilación correcta de `master` y los publica en **Releases** con nombres fijos, que son los que enlaza el README.
+
+Si falta el de macOS para ese mismo commit, la versión queda como borrador. Añádele un `.dmg` compilado en un Mac desde ese commit, con el nombre `VSCodium-Presentation-macos-arm64.dmg`, y publícala.
+
 ## Actualizar a una versión nueva de VSCodium
 
 La tarea **Upstream Sync** (`.github/workflows/upstream-sync.yml`) busca novedades cada día y abre un pull request con ellas. Indica si hay conflictos y si los parches se aplican a la versión nueva. `master` no cambia hasta que se acepta. También se puede lanzar a mano en **Actions → Upstream Sync → Run workflow**.

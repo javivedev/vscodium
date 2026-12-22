@@ -3,6 +3,7 @@
 //
 //   node test/presentation-mode/e2e.mjs [--app /path/to/VSCodium.app] [--keep] [--only text]
 //
+// On Linux and Windows --app is the path of the executable.
 // Without --app the development build in vscode/ is used (npm run transpile-client).
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -42,13 +43,16 @@ function assert(condition, message) {
 }
 
 function executable() {
-	const app = built ? resolve(built) : join(vscode, '.build/electron', readdirSync(join(vscode, '.build/electron')).find(f => f.endsWith('.app')) ?? '');
 	if (process.platform === 'darwin') {
+		const app = built ? resolve(built) : join(vscode, '.build/electron', readdirSync(join(vscode, '.build/electron')).find(f => f.endsWith('.app')) ?? '');
 		const folder = join(app, 'Contents/MacOS');
 		return join(folder, readdirSync(folder)[0]);
 	}
-	const name = JSON.parse(readFileSync(join(vscode, 'product.json'), 'utf8')).applicationName;
-	return built ? resolve(built) : join(vscode, '.build/electron', process.platform === 'win32' ? `${name}.exe` : name);
+	if (built) {
+		return resolve(built);
+	}
+	const { nameShort, applicationName } = JSON.parse(readFileSync(join(vscode, 'product.json'), 'utf8'));
+	return join(vscode, '.build/electron', process.platform === 'win32' ? `${nameShort}.exe` : applicationName);
 }
 
 // #region Profile and workspace
@@ -68,6 +72,8 @@ const settings = {
 	'update.mode': 'none',
 	'editor.fontSize': 14,
 	'terminal.integrated.fontSize': 13,
+	// the same commands work on all systems
+	'terminal.integrated.defaultProfile.windows': 'Git Bash',
 	'editor.stickyScroll.enabled': false,
 	'files.hotExit': 'off',
 	'presentation.fullscreen': false,
@@ -108,7 +114,8 @@ main.setDefaultTimeout(8000);
 const errors = [];
 for (const type of ['pageerror', 'console']) {
 	main.on(type, m => {
-		const text = type === 'console' ? (m.type() === 'error' ? m.text() : '') : m.stack ?? m.message;
+		// the name of the packaged application is in the paths of every stack
+		const text = (type === 'console' ? (m.type() === 'error' ? m.text() : '') : m.stack ?? m.message ?? '').replace(/codium(-|\s|%20)presentation/gi, 'app');
 		if (/presentation|studentMode/i.test(text) && !text.includes('LEAKED DISPOSABLE')) {
 			errors.push(text);
 		}
@@ -128,7 +135,8 @@ const simulatedDisplay = await app.evaluate(({ screen }) => {
 // #region Helpers
 
 const aux = () => app.windows().find(w => w !== main && !w.isClosed());
-const key = k => main.keyboard.press(process.platform === 'darwin' ? k : k.replace('Meta', 'Control'));
+const otherKeys = { 'Meta+ArrowUp': 'Control+Home', 'Meta+ArrowDown': 'Control+End' };
+const key = k => main.keyboard.press(process.platform === 'darwin' ? k : otherKeys[k] ?? k.replace('Meta', 'Control'));
 const type = (text, delay = 0) => main.keyboard.type(text, { delay });
 
 async function command(name) {
@@ -460,10 +468,16 @@ test('stop closes only the presentation', async () => {
 });
 
 test('button in the status bar', async () => {
-	await main.locator('[id="status.presentation"]').click();
-	await until('presentation starts with one click', () => !!aux(), 10000);
+	const opened = [];
+	const onWindow = w => opened.push(w);
+	app.on('window', onWindow);
+	await main.locator('[id="status.presentation"]').dblclick();
+	await until('presentation starts with the button', () => !!aux(), 10000);
 	await aux().waitForSelector('.presentation-root .part.statusbar');
 	await until('state is visible', () => main.evaluate(() => document.querySelector('.part.statusbar').textContent.includes('Presenting')));
+	await sleep(1000);
+	app.off('window', onWindow);
+	assert(opened.length === 1 && aux(), `a double click opened ${opened.length} windows`);
 	await main.locator('[id="status.presentation.stop"]').click();
 	await until('presentation stops', () => !aux());
 	await command('View: Focus Active Editor Group');

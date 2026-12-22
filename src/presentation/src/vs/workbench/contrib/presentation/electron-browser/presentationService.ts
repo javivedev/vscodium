@@ -61,6 +61,7 @@ export class PresentationService extends Disposable implements IPresentationServ
 	private readonly projectableUI = this._register(new MutableDisposable<DisposableStore>());
 	private wantedDisplay: IDisplayLike | undefined;
 	private pausedBeforeDisconnect = false;
+	private starting = false;
 
 	constructor(
 		@IAuxiliaryWindowService private readonly auxiliaryWindowService: IAuxiliaryWindowService,
@@ -90,9 +91,19 @@ export class PresentationService extends Disposable implements IPresentationServ
 	//#region Commands
 
 	async start(): Promise<void> {
-		if (this._state !== PresentationState.Inactive || this.configurationService.getValue<boolean>(PresentationSettingId.Enabled) === false) {
+		// a double click on the button must not open two windows
+		if (this.starting || this._state !== PresentationState.Inactive || this.configurationService.getValue<boolean>(PresentationSettingId.Enabled) === false) {
 			return;
 		}
+		this.starting = true;
+		try {
+			await this.doStart();
+		} finally {
+			this.starting = false;
+		}
+	}
+
+	private async doStart(): Promise<void> {
 		const displays = await this.nativeHostService.getDisplays();
 		const own = displayOf(displays, this.mainWindowBounds);
 		const others = displays.filter(d => d !== own);

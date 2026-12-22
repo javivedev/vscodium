@@ -1,0 +1,30 @@
+# Publishes the installers of the last correct builds of master, only by hand
+name: Presentation Mode - Release
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: presentation-release
+
+permissions: {}
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read # the installers of the other workflows
+      contents: write # the release
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Publish
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: ./build/presentation_release.sh
