@@ -48,14 +48,25 @@ env:
   SHOULD_BUILD: "yes"
   SHOULD_BUILD_REH: "no"
   SHOULD_BUILD_REH_WEB: "no"
-  VSCODE_ARCH: arm64
   VSCODE_LATEST: "no"
   VSCODE_QUALITY: stable
 
 jobs:
-  macos-arm64:
-    runs-on: macos-15
+  # GitHub often has no free Mac with Apple Silicon, and cancels the job after 15 minutes. The ones
+  # with Intel are available: they compile both, and run the tests with the version they can start.
+  macos:
+    name: macos-${{ matrix.vscode_arch }}
+    runs-on: macos-15-intel
     timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        vscode_arch:
+          - x64
+          - arm64
+    env:
+      VSCODE_ARCH: ${{ matrix.vscode_arch }}
+      npm_config_arch: ${{ matrix.vscode_arch }}
     permissions:
       contents: read
 
@@ -77,6 +88,11 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
+      - name: Setup Python 3
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+
       - name: Clone VSCode repo
         run: . get_repo.sh
 
@@ -86,6 +102,7 @@ jobs:
         run: ./build.sh
 
       - name: Unit tests
+        if: matrix.vscode_arch == 'x64'
         working-directory: vscode
         run: |
           npm run electron
@@ -96,13 +113,17 @@ jobs:
       - name: Package
         run: ./build/osx/package_local.sh
 
+      - name: Check the processor of every binary
+        run: ./build/osx/check_arch.sh "VSCode-darwin-${VSCODE_ARCH}/presentation/VSCodium Presentation.app" "${VSCODE_ARCH}"
+
       - name: Acceptance scenarios
+        if: matrix.vscode_arch == 'x64'
         env:
           PM_SCREENSHOTS: ${{ runner.temp }}/screenshots
-        run: node test/presentation-mode/e2e.mjs --app "VSCode-darwin-arm64/presentation/VSCodium Presentation.app"
+        run: node test/presentation-mode/e2e.mjs --app "VSCode-darwin-x64/presentation/VSCodium Presentation.app"
 
       - name: Upload screenshots
-        if: always()
+        if: always() && matrix.vscode_arch == 'x64'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: presentation-mode-screenshots
@@ -111,6 +132,7 @@ jobs:
           retention-days: 7
 
       - name: Upload .dmg
+        if: matrix.vscode_arch == 'arm64'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: VSCodium-Presentation-arm64

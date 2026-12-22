@@ -124,8 +124,9 @@ for (const type of ['pageerror', 'console']) {
 		}
 	});
 }
-await main.waitForSelector('.monaco-workbench .part.statusbar');
-await main.waitForSelector('.explorer-folders-view .monaco-list-row');
+// the first start after installing is slow
+await main.waitForSelector('.monaco-workbench .part.statusbar', { timeout: 60000 });
+await main.waitForSelector('.explorer-folders-view .monaco-list-row', { timeout: 60000 });
 
 // a second display is simulated when there is only one
 const simulatedDisplay = await app.evaluate(({ screen }) => {
@@ -507,11 +508,15 @@ test('12. pause and resume', async () => {
 });
 
 test('12b. read only', async () => {
-	const before = await main.evaluate(() => document.querySelector('.part.editor .view-lines').textContent);
+	const content = () => main.evaluate(() => document.querySelector('.part.editor .view-lines').textContent.replace(/\u00a0/g, ' '));
+	// the undo of the previous scenario may still be on its way
+	await until('last change is undone', async () => (await content()).startsWith('const enVivo'));
+	const before = await content();
 	await aux().mouse.click(700, 300);
 	await aux().keyboard.type('XYZ');
 	await sleep(300);
-	assert(await main.evaluate(() => document.querySelector('.part.editor .view-lines').textContent) === before, 'the audience can edit');
+	const after = await content();
+	assert(after === before, `the audience can edit: ${after.slice(0, 60)}`);
 });
 
 test('13. display is disconnected and connected again', async () => {

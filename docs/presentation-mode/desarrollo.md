@@ -67,6 +67,8 @@ Comprobación manual antes de publicar, con un proyector: pantalla completa, des
 
 `.github/workflows/presentation-packages.yml` compila una vez por sistema, empaqueta para x64 y arm64 con los mismos scripts que VSCodium y después instala cada paquete en un equipo de su procesador y ejecuta la prueba completa. Se lanza al subir cambios a `master` o a mano, en **Actions → Presentation Mode - Linux & Windows**.
 
+`.github/workflows/presentation-mode.yml` compila en los Mac Intel de GitHub, porque los que tienen Apple Silicon a menudo no están disponibles. Genera el `.dmg` de Apple Silicon y comprueba que todos sus binarios son de ese procesador. Las pruebas se ejecutan con una versión para Intel del mismo código, que no se publica: el `.dmg` no se arranca en GitHub, así que hay que probarlo en un Mac antes de publicar una versión. GitHub retirará los Mac Intel en otoño de 2027.
+
 `PRESENTATION_EDITION=yes` hace que `prepare_vscode.sh` use `build/presentation_identity.sh`, que da a la aplicación su nombre, sus identificadores y sus carpetas. Los identificadores `win32*AppId` no deben cambiar: Windows los usa para reconocer una versión anterior.
 
 ## Publicar una versión
