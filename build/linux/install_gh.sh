@@ -15,9 +15,11 @@ fi
 
 
 for i in {1..5}; do
-  TAG=$( curl --retry 12 --retry-delay 30 "https://api.github.com/repos/cli/cli/releases/latest" 2>/dev/null | jq --raw-output '.tag_name' )
+  # the API has a low limit for requests without a token, the redirect of the page does not
+  TAG=$( curl --retry 12 --retry-delay 30 -fsSIL -o /dev/null -w '%{url_effective}' "https://github.com/cli/cli/releases/latest" || true )
+  TAG="${TAG##*/}"
 
-  if [[ $? == 0 && "${TAG}" != "null" ]]; then
+  if [[ "${TAG}" == v* ]]; then
     break
   fi
 
