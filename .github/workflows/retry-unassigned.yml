@@ -1,0 +1,39 @@
+name: Retry jobs without a computer
+
+# GitHub cancels a job when it has no free Mac during some minutes. This repeats only those jobs.
+on:
+  # it only runs the script of the default branch, and never downloads anything from the other run
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows:
+      - CI - Build - macOS
+      - Presentation Mode
+    types:
+      - completed
+    branches:
+      - master
+
+concurrency:
+  group: retry-unassigned-${{ github.event.workflow_run.id }}
+
+permissions: {}
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      actions: write
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Repeat the jobs without a computer
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: ./build/retry_unassigned.sh "${RUN_ID}"

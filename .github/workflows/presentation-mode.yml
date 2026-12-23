@@ -52,14 +52,16 @@ env:
   VSCODE_QUALITY: stable
 
 jobs:
-  # GitHub often has no free Mac with Apple Silicon, and cancels the job after 15 minutes. The ones
-  # with Intel are available: they compile both, and run the tests with the version they can start.
+  # GitHub rarely has a free Mac with Apple Silicon, and cancels the jobs that wait for one. A Mac
+  # with Intel compiles both, and runs the tests with the version it can start.
   macos:
     name: macos-${{ matrix.vscode_arch }}
     runs-on: macos-15-intel
     timeout-minutes: 180
     strategy:
       fail-fast: false
+      # GitHub has few free Macs: ask for one at a time
+      max-parallel: 1
       matrix:
         vscode_arch:
           - x64
